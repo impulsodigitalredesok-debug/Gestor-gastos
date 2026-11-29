@@ -55,7 +55,10 @@
         const DEFAULT_STATE = {
             salary: 0,
             payDate: '',
-            members: ['Yo (Principal)', 'Mi Señora'],
+            members: [
+                { name: 'Yo (Principal)', hasTaxStamp: true },
+                { name: 'Mi Señora', hasTaxStamp: true }
+            ],
             cards: [
                 { name: 'Visa Credito', isCredit: true },
                 { name: 'Mastercard Credito', isCredit: true },
@@ -63,6 +66,21 @@
                 { name: 'Otros', isCredit: false }
             ],
             expenses: []
+        };
+
+        const normalizeMembers = (rawMembers) => {
+            if (!Array.isArray(rawMembers) || rawMembers.length === 0) {
+                return DEFAULT_STATE.members;
+            }
+            return rawMembers.map((m, idx) => {
+                if (typeof m === 'string') {
+                    return { name: m, hasTaxStamp: true };
+                }
+                return {
+                    name: String(m.name || `Integrante ${idx + 1}`),
+                    hasTaxStamp: m.hasTaxStamp !== undefined ? Boolean(m.hasTaxStamp) : true
+                };
+            });
         };
 
         const isNextMonthItem = (val) => {
@@ -135,6 +153,7 @@
             const [newSalary, setNewSalary] = useState('');
             const [newPayDate, setNewPayDate] = useState('');
             const [newMemberName, setNewMemberName] = useState('');
+            const [newMemberTaxStamp, setNewMemberTaxStamp] = useState(true);
             const [newCardName, setNewCardName] = useState('');
             const [newCardIsCredit, setNewCardIsCredit] = useState(true);
 
@@ -174,16 +193,17 @@
                         }));
 
                         const cleanPayDate = normalizeDateInputValue(json.payDate);
+                        const normalizedMembers = normalizeMembers(json.members);
 
                         setData(prev => ({
                             ...prev,
                             salary: json.salary !== undefined ? Number(json.salary) : prev.salary,
                             payDate: cleanPayDate || prev.payDate,
-                            members: json.members?.length > 0 ? json.members : prev.members,
+                            members: normalizedMembers,
                             cards: json.cards?.length > 0 ? json.cards : prev.cards,
                             expenses: normalizedExpenses
                         }));
-                        if (json.members?.length > 0 && !selectedMember) setSelectedMember(json.members[0]);
+                        if (normalizedMembers.length > 0 && !selectedMember) setSelectedMember(normalizedMembers[0].name);
                         if (json.salary) setNewSalary(json.salary);
                         if (cleanPayDate) setNewPayDate(cleanPayDate);
                     }
@@ -236,7 +256,7 @@
                     id: editingId ? String(editingId) : String(Date.now()),
                     amount: parsedAmount,
                     description: description || (parsedAmount < 0 ? `Reintegro ${activeView}` : activeView),
-                    member: selectedMember || data.members[0],
+                    member: selectedMember || (data.members[0]?.name || 'Yo (Principal)'),
                     section: activeView,
                     currentInstallment: editingId ? currentInstallment : (parsedInstallments > 1 ? 1 : 1),
                     totalInstallments: parsedInstallments > 1 ? parsedInstallments : 1,
@@ -359,9 +379,21 @@
 
             const handleAddMember = (e) => {
                 e.preventDefault();
-                if (!newMemberName.trim() || data.members.includes(newMemberName.trim())) return;
-                saveSettingsToCloud({ ...data, members: [...data.members, newMemberName.trim()] });
+                const cleanName = newMemberName.trim();
+                if (!cleanName || data.members.some(m => m.name === cleanName)) return;
+                saveSettingsToCloud({
+                    ...data,
+                    members: [...data.members, { name: cleanName, hasTaxStamp: Boolean(newMemberTaxStamp) }]
+                });
                 setNewMemberName('');
+                setNewMemberTaxStamp(true);
+            };
+
+            const handleToggleMemberTaxStamp = (memberName) => {
+                const updatedMembers = data.members.map(m =>
+                    m.name === memberName ? { ...m, hasTaxStamp: !m.hasTaxStamp } : m
+                );
+                saveSettingsToCloud({ ...data, members: updatedMembers });
             };
 
             const handleRemoveMember = (name) => {
@@ -369,7 +401,11 @@
                     alert("Debe haber al menos un integrante.");
                     return;
                 }
-                saveSettingsToCloud({ ...data, members: data.members.filter(m => m !== name) });
+                const updatedMembers = data.members.filter(m => m.name !== name);
+                if (selectedMember === name && updatedMembers[0]) {
+                    setSelectedMember(updatedMembers[0].name);
+                }
+                saveSettingsToCloud({ ...data, members: updatedMembers });
             };
 
             const handleAddCard = (e) => {
@@ -387,7 +423,6 @@
                 saveSettingsToCloud({ ...data, cards: data.cards.filter(c => c.name !== name) });
             };
 
-            // Mapa rápido de si una sección es tarjeta de crédito (lleva 1,2% de sello sobre positivos)
             const creditCardMap = useMemo(() => {
                 const map = {};
                 data.cards.forEach(c => {
@@ -396,21 +431,36 @@
                 return map;
             }, [data.cards]);
 
-            const getItemTotalWithTax = (item) => {
+            const memberTaxStampMap = useMemo(() => {
+                const map = {};
+                data.members.forEach(m => {
+                    map[m.name] = m.hasTaxStamp !== undefined ? Boolean(m.hasTaxStamp) : true;
+                });
+                return map;
+            }, [data.members]);
+
+            const getItemTaxStamp = (item) => {
                 const amt = Number(item.amount || 0);
                 const isCredit = Boolean(creditCardMap[item.section]);
-                const tax = isCredit && amt > 0 ? amt * 0.012 : 0;
-                return amt + tax;
+                const memberHasStamp = memberTaxStampMap[item.member] !== undefined
+                    ? Boolean(memberTaxStampMap[item.member])
+                    : true;
+                return isCredit && memberHasStamp && amt > 0 ? amt * 0.012 : 0;
+            };
+
+            const getItemTotalWithTax = (item) => {
+                const amt = Number(item.amount || 0);
+                return amt + getItemTaxStamp(item);
             };
 
             // CÁLCULOS MES ACTUAL
-            const primaryMember = data.members[0] || 'Yo (Principal)';
+            const primaryMember = data.members[0]?.name || 'Yo (Principal)';
 
             const primaryExpensesTotal = useMemo(() => {
                 return data.expenses
                     .filter(e => e.member === primaryMember && !isNextMonthItem(e.isNextMonth))
                     .reduce((sum, e) => sum + getItemTotalWithTax(e), 0);
-            }, [data.expenses, primaryMember, creditCardMap]);
+            }, [data.expenses, primaryMember, creditCardMap, memberTaxStampMap]);
 
             const remainingSalary = data.salary - primaryExpensesTotal;
 
@@ -418,7 +468,7 @@
                 return data.expenses
                     .filter(e => isNextMonthItem(e.isNextMonth))
                     .reduce((sum, e) => sum + getItemTotalWithTax(e), 0);
-            }, [data.expenses, creditCardMap]);
+            }, [data.expenses, creditCardMap, memberTaxStampMap]);
 
             const daysRemaining = useMemo(() => {
                 const target = toLocalMidnight(data.payDate);
@@ -442,15 +492,14 @@
                     );
                     
                     const subtotal = currentMonthCardExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
-                    const taxableSubtotal = currentMonthCardExpenses
-                        .filter(e => Number(e.amount || 0) > 0)
-                        .reduce((sum, e) => sum + Number(e.amount || 0), 0);
-                    const taxStamp = cardObj.isCredit ? taxableSubtotal * 0.012 : 0;
+                    const taxStamp = cardObj.isCredit
+                        ? currentMonthCardExpenses.reduce((sum, e) => sum + getItemTaxStamp(e), 0)
+                        : 0;
                     const total = subtotal + taxStamp;
                     const nextMonthTotal = nextMonthCardExpenses.reduce((sum, e) => sum + getItemTotalWithTax(e), 0);
 
                     const byMember = {};
-                    data.members.forEach(m => { byMember[m] = { current: 0, next: 0 }; });
+                    data.members.forEach(m => { byMember[m.name] = { current: 0, next: 0 }; });
                     data.expenses
                         .filter(e => e.section === cardName)
                         .forEach(e => {
@@ -474,7 +523,7 @@
                         count: currentMonthCardExpenses.length
                     };
                 });
-            }, [data.cards, data.expenses, data.members, creditCardMap]);
+            }, [data.cards, data.expenses, data.members, creditCardMap, memberTaxStampMap]);
 
             const activeCardSummary = useMemo(() => {
                 return cardSummaries.find(c => c.name === activeView) || null;
@@ -521,10 +570,9 @@
                     const cardName = cardObj.name;
                     const items = projectedNextMonthItems.filter(i => i.section === cardName);
                     const subtotal = items.reduce((sum, i) => sum + Number(i.amount || 0), 0);
-                    const taxableSubtotal = items
-                        .filter(i => Number(i.amount || 0) > 0)
-                        .reduce((sum, i) => sum + Number(i.amount || 0), 0);
-                    const taxStamp = cardObj.isCredit ? taxableSubtotal * 0.012 : 0;
+                    const taxStamp = cardObj.isCredit
+                        ? items.reduce((sum, i) => sum + getItemTaxStamp(i), 0)
+                        : 0;
                     return {
                         name: cardName,
                         isCredit: cardObj.isCredit,
@@ -533,7 +581,7 @@
                         total: subtotal + taxStamp
                     };
                 });
-            }, [data.cards, projectedNextMonthItems]);
+            }, [data.cards, projectedNextMonthItems, creditCardMap, memberTaxStampMap]);
 
             const nextMonthTotalGeneral = useMemo(() => {
                 return nextMonthCardTotals.reduce((acc, c) => acc + c.total, 0);
@@ -543,7 +591,7 @@
                 return projectedNextMonthItems
                     .filter(i => i.member === primaryMember)
                     .reduce((sum, i) => sum + getItemTotalWithTax(i), 0);
-            }, [projectedNextMonthItems, primaryMember, creditCardMap]);
+            }, [projectedNextMonthItems, primaryMember, creditCardMap, memberTaxStampMap]);
 
             const nextMonthRemainingSalary = data.salary - nextMonthPrimaryExpenses;
 
@@ -567,7 +615,7 @@
 
             const totalsByMember = useMemo(() => {
                 const map = {};
-                data.members.forEach(m => map[m] = { current: 0, next: 0 });
+                data.members.forEach(m => map[m.name] = { current: 0, next: 0 });
                 data.expenses.forEach(e => {
                     if (!map[e.member]) map[e.member] = { current: 0, next: 0 };
                     const totalWithTax = getItemTotalWithTax(e);
@@ -578,7 +626,7 @@
                     }
                 });
                 return map;
-            }, [data.members, data.expenses, creditCardMap]);
+            }, [data.members, data.expenses, creditCardMap, memberTaxStampMap]);
 
             const filteredExpenses = useMemo(() => {
                 let list = data.expenses;
@@ -784,7 +832,7 @@
 
                             <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
                                 <h3 className="font-bold text-slate-800 mb-1">💳 Totales Proyectados por Tarjeta / Sección</h3>
-                                <p className="text-xs text-slate-500 mb-4">Incluye 1,2% sello en crédito solo sobre consumos positivos (los reintegros no llevan sello).</p>
+                                <p className="text-xs text-slate-500 mb-4">Incluye 1,2% sello en crédito para integrantes habilitados sobre consumos positivos.</p>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     {nextMonthCardTotals.map(c => (
                                         <div key={c.name} className="p-3 bg-slate-50 rounded-lg border border-slate-200">
@@ -911,7 +959,7 @@
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
                                         <h3 className="font-bold text-slate-800 mb-1">💳 Totales por Sección / Tarjeta</h3>
-                                        <p className="text-xs text-slate-500 mb-4">Mes actual (+ 1,2% sello sobre consumos positivos). Los reintegros descuentan sin sello.</p>
+                                        <p className="text-xs text-slate-500 mb-4">Mes actual (+ 1,2% sello sobre consumos positivos de integrantes con sello).</p>
                                         <div className="space-y-4">
                                             {cardSummaries.map(card => (
                                                 <div key={card.name} onClick={() => setActiveView(card.name)} className="p-3 bg-slate-50 hover:bg-slate-100 cursor-pointer rounded-lg border border-slate-200 transition">
@@ -937,17 +985,25 @@
 
                                     <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
                                         <h3 className="font-bold text-slate-800 mb-1">👥 Total a Pagar por Integrante</h3>
-                                        <p className="text-xs text-slate-500 mb-4">Incluye 1,2% de imp. sello en consumos positivos de crédito.</p>
+                                        <p className="text-xs text-slate-500 mb-4">Incluye 1,2% de imp. sello según la configuración de cada integrante en crédito.</p>
                                         <div className="space-y-3">
                                             {Object.entries(totalsByMember).map(([memberName, info]) => {
                                                 const isPrimary = memberName === primaryMember;
+                                                const hasStamp = memberTaxStampMap[memberName] !== undefined
+                                                    ? Boolean(memberTaxStampMap[memberName])
+                                                    : true;
                                                 return (
                                                     <div key={memberName} className="p-3 bg-slate-50 rounded-lg border border-slate-200 flex justify-between items-center">
                                                         <div>
                                                             <div className="font-bold text-slate-800 text-sm">{memberName}</div>
-                                                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${isPrimary ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-800'}`}>
-                                                                {isPrimary ? 'Descuenta de Tu Sueldo' : 'No descuenta de Tu Sueldo'}
-                                                            </span>
+                                                            <div className="flex flex-wrap gap-1 mt-0.5">
+                                                                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${isPrimary ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-800'}`}>
+                                                                    {isPrimary ? 'Descuenta de Tu Sueldo' : 'No descuenta de Tu Sueldo'}
+                                                                </span>
+                                                                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${hasStamp ? 'bg-purple-100 text-purple-700' : 'bg-slate-200 text-slate-600'}`}>
+                                                                    {hasStamp ? 'Con sello 1,2%' : 'Sin sello'}
+                                                                </span>
+                                                            </div>
                                                         </div>
                                                         <div className="text-right">
                                                             <span className="font-bold text-slate-900 text-base block">{formatMoney(info.current)}</span>
@@ -980,19 +1036,29 @@
                                     </div>
                                     <p className="text-xs text-slate-500 mb-4">
                                         {activeCardSummary.isCredit 
-                                            ? 'Incluye el 1,2% de imp. sello sobre consumos positivos en este mes y próximo cierre.'
+                                            ? 'Aplica 1,2% de sello sobre consumos positivos solo en integrantes con sello habilitado.'
                                             : 'Total neto por integrante en este mes y próximo cierre.'}
                                     </p>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         {Object.entries(activeCardSummary.byMember).map(([memberName, info]) => {
                                             const isPrimary = memberName === primaryMember;
+                                            const hasStamp = memberTaxStampMap[memberName] !== undefined
+                                                ? Boolean(memberTaxStampMap[memberName])
+                                                : true;
                                             return (
                                                 <div key={memberName} className="p-3 bg-slate-50 rounded-lg border border-slate-200 flex justify-between items-center">
                                                     <div>
                                                         <div className="font-bold text-slate-800 text-sm">{memberName}</div>
-                                                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${isPrimary ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-800'}`}>
-                                                            {isPrimary ? 'Descuenta de Tu Sueldo' : 'No descuenta de Tu Sueldo'}
-                                                        </span>
+                                                        <div className="flex flex-wrap gap-1 mt-0.5">
+                                                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${isPrimary ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-800'}`}>
+                                                                {isPrimary ? 'Descuenta de Tu Sueldo' : 'No descuenta de Tu Sueldo'}
+                                                            </span>
+                                                            {activeCardSummary.isCredit && (
+                                                                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${hasStamp ? 'bg-purple-100 text-purple-700' : 'bg-slate-200 text-slate-600'}`}>
+                                                                    {hasStamp ? 'Con sello 1,2%' : 'Sin sello'}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     </div>
                                                     <div className="text-right">
                                                         <span className="font-bold text-slate-900 text-base block">{formatMoney(info.current)}</span>
@@ -1041,7 +1107,7 @@
                                             onChange={e => setSelectedMember(e.target.value)}
                                             className="w-full border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
                                         >
-                                            {data.members.map(m => <option key={m} value={m}>{m}</option>)}
+                                            {data.members.map(m => <option key={m.name} value={m.name}>{m.name}</option>)}
                                         </select>
                                     </div>
 
@@ -1292,25 +1358,47 @@
                             {/* Integrantes */}
                             <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
                                 <h3 className="font-bold text-slate-800 mb-2">👥 Integrantes</h3>
+                                <p className="text-xs text-slate-500 mb-4">Definí qué integrantes pagan el 1,2% de impuesto de sellos en consumos positivos de tarjetas de crédito.</p>
                                 <div className="space-y-2 mb-4">
                                     {data.members.map((m, idx) => (
-                                        <div key={m} className="flex justify-between items-center p-3 bg-slate-50 rounded-lg border border-slate-100 text-sm">
-                                            <div>
-                                                <span className="font-bold text-slate-800">{m}</span>
-                                                {idx === 0 && <span className="ml-2 text-xs bg-indigo-100 text-indigo-700 font-bold px-2 py-0.5 rounded">Principal (Sueldo)</span>}
+                                        <div key={m.name} className="flex flex-wrap justify-between items-center p-3 bg-slate-50 rounded-lg border border-slate-100 text-sm gap-2">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="font-bold text-slate-800">{m.name}</span>
+                                                {idx === 0 && <span className="text-xs bg-indigo-100 text-indigo-700 font-bold px-2 py-0.5 rounded">Principal (Sueldo)</span>}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleToggleMemberTaxStamp(m.name)}
+                                                    className={`text-xs font-semibold px-2.5 py-1 rounded transition ${m.hasTaxStamp ? 'bg-purple-100 text-purple-800 hover:bg-purple-200' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'}`}
+                                                >
+                                                    {m.hasTaxStamp ? '✓ Sello 1,2% activo' : '✕ Sin sello'}
+                                                </button>
                                             </div>
-                                            {idx > 0 && <button onClick={() => handleRemoveMember(m)} className="text-red-500 text-xs font-semibold px-2 py-1">Eliminar</button>}
+                                            {idx > 0 && <button onClick={() => handleRemoveMember(m.name)} className="text-red-500 text-xs font-semibold px-2 py-1">Eliminar</button>}
                                         </div>
                                     ))}
                                 </div>
-                                <form onSubmit={handleAddMember} className="flex gap-2 items-end pt-2 border-t border-slate-100">
-                                    <input 
-                                        type="text" 
-                                        placeholder="Nombre del integrante"
-                                        value={newMemberName}
-                                        onChange={e => setNewMemberName(e.target.value)}
-                                        className="flex-1 border border-slate-300 rounded-lg p-2 text-sm outline-none"
-                                    />
+                                <form onSubmit={handleAddMember} className="flex flex-wrap gap-2 items-end pt-2 border-t border-slate-100">
+                                    <div className="flex-1 min-w-[200px]">
+                                        <label className="block text-xs font-medium text-slate-500 mb-1">Nombre del integrante</label>
+                                        <input 
+                                            type="text" 
+                                            placeholder="Nombre del integrante"
+                                            value={newMemberName}
+                                            onChange={e => setNewMemberName(e.target.value)}
+                                            className="w-full border border-slate-300 rounded-lg p-2 text-sm outline-none"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-500 mb-1">¿Lleva Imp. Sello (1,2%)?</label>
+                                        <select 
+                                            value={newMemberTaxStamp}
+                                            onChange={e => setNewMemberTaxStamp(e.target.value === 'true')}
+                                            className="border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none"
+                                        >
+                                            <option value="true">Sí (Con sello)</option>
+                                            <option value="false">No (Sin sello)</option>
+                                        </select>
+                                    </div>
                                     <button type="submit" className="bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg text-sm">+ Agregar</button>
                                 </form>
                             </div>
