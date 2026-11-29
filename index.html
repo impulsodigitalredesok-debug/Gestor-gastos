@@ -387,22 +387,38 @@
                 saveSettingsToCloud({ ...data, cards: data.cards.filter(c => c.name !== name) });
             };
 
+            // Mapa rápido de si una sección es tarjeta de crédito (lleva 1,2% de sello sobre positivos)
+            const creditCardMap = useMemo(() => {
+                const map = {};
+                data.cards.forEach(c => {
+                    map[c.name] = Boolean(c.isCredit);
+                });
+                return map;
+            }, [data.cards]);
+
+            const getItemTotalWithTax = (item) => {
+                const amt = Number(item.amount || 0);
+                const isCredit = Boolean(creditCardMap[item.section]);
+                const tax = isCredit && amt > 0 ? amt * 0.012 : 0;
+                return amt + tax;
+            };
+
             // CÁLCULOS MES ACTUAL
             const primaryMember = data.members[0] || 'Yo (Principal)';
 
             const primaryExpensesTotal = useMemo(() => {
                 return data.expenses
                     .filter(e => e.member === primaryMember && !isNextMonthItem(e.isNextMonth))
-                    .reduce((sum, e) => sum + Number(e.amount || 0), 0);
-            }, [data.expenses, primaryMember]);
+                    .reduce((sum, e) => sum + getItemTotalWithTax(e), 0);
+            }, [data.expenses, primaryMember, creditCardMap]);
 
             const remainingSalary = data.salary - primaryExpensesTotal;
 
             const nextMonthExpensesTotal = useMemo(() => {
                 return data.expenses
                     .filter(e => isNextMonthItem(e.isNextMonth))
-                    .reduce((sum, e) => sum + Number(e.amount || 0), 0);
-            }, [data.expenses]);
+                    .reduce((sum, e) => sum + getItemTotalWithTax(e), 0);
+            }, [data.expenses, creditCardMap]);
 
             const daysRemaining = useMemo(() => {
                 const target = toLocalMidnight(data.payDate);
@@ -431,7 +447,7 @@
                         .reduce((sum, e) => sum + Number(e.amount || 0), 0);
                     const taxStamp = cardObj.isCredit ? taxableSubtotal * 0.012 : 0;
                     const total = subtotal + taxStamp;
-                    const nextMonthTotal = nextMonthCardExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+                    const nextMonthTotal = nextMonthCardExpenses.reduce((sum, e) => sum + getItemTotalWithTax(e), 0);
 
                     const byMember = {};
                     data.members.forEach(m => { byMember[m] = { current: 0, next: 0 }; });
@@ -439,10 +455,11 @@
                         .filter(e => e.section === cardName)
                         .forEach(e => {
                             if (!byMember[e.member]) byMember[e.member] = { current: 0, next: 0 };
+                            const totalWithTax = getItemTotalWithTax(e);
                             if (isNextMonthItem(e.isNextMonth)) {
-                                byMember[e.member].next += Number(e.amount || 0);
+                                byMember[e.member].next += totalWithTax;
                             } else {
-                                byMember[e.member].current += Number(e.amount || 0);
+                                byMember[e.member].current += totalWithTax;
                             }
                         });
 
@@ -457,7 +474,7 @@
                         count: currentMonthCardExpenses.length
                     };
                 });
-            }, [data.cards, data.expenses, data.members]);
+            }, [data.cards, data.expenses, data.members, creditCardMap]);
 
             const activeCardSummary = useMemo(() => {
                 return cardSummaries.find(c => c.name === activeView) || null;
@@ -525,8 +542,8 @@
             const nextMonthPrimaryExpenses = useMemo(() => {
                 return projectedNextMonthItems
                     .filter(i => i.member === primaryMember)
-                    .reduce((sum, i) => sum + Number(i.amount || 0), 0);
-            }, [projectedNextMonthItems, primaryMember]);
+                    .reduce((sum, i) => sum + getItemTotalWithTax(i), 0);
+            }, [projectedNextMonthItems, primaryMember, creditCardMap]);
 
             const nextMonthRemainingSalary = data.salary - nextMonthPrimaryExpenses;
 
@@ -553,14 +570,15 @@
                 data.members.forEach(m => map[m] = { current: 0, next: 0 });
                 data.expenses.forEach(e => {
                     if (!map[e.member]) map[e.member] = { current: 0, next: 0 };
+                    const totalWithTax = getItemTotalWithTax(e);
                     if (isNextMonthItem(e.isNextMonth)) {
-                        map[e.member].next += Number(e.amount || 0);
+                        map[e.member].next += totalWithTax;
                     } else {
-                        map[e.member].current += Number(e.amount || 0);
+                        map[e.member].current += totalWithTax;
                     }
                 });
                 return map;
-            }, [data.members, data.expenses]);
+            }, [data.members, data.expenses, creditCardMap]);
 
             const filteredExpenses = useMemo(() => {
                 let list = data.expenses;
@@ -918,8 +936,8 @@
                                     </div>
 
                                     <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
-                                        <h3 className="font-bold text-slate-800 mb-1">👥 Consumo por Integrante</h3>
-                                        <p className="text-xs text-slate-500 mb-4">Consumo de este mes vs. pendiente para el próximo cierre.</p>
+                                        <h3 className="font-bold text-slate-800 mb-1">👥 Total a Pagar por Integrante</h3>
+                                        <p className="text-xs text-slate-500 mb-4">Incluye 1,2% de imp. sello en consumos positivos de crédito.</p>
                                         <div className="space-y-3">
                                             {Object.entries(totalsByMember).map(([memberName, info]) => {
                                                 const isPrimary = memberName === primaryMember;
@@ -955,12 +973,16 @@
                             {activeCardSummary && (
                                 <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
                                     <div className="flex flex-wrap justify-between items-baseline gap-2 mb-1">
-                                        <h3 className="font-bold text-slate-800">👥 Consumo por Integrante en {activeView}</h3>
+                                        <h3 className="font-bold text-slate-800">👥 Total a Pagar por Integrante en {activeView}</h3>
                                         <span className="text-xs font-bold text-slate-700">
                                             Total sección mes: {formatMoney(activeCardSummary.total)}
                                         </span>
                                     </div>
-                                    <p className="text-xs text-slate-500 mb-4">Consumo de este mes vs. pendiente para el próximo cierre en {activeView}.</p>
+                                    <p className="text-xs text-slate-500 mb-4">
+                                        {activeCardSummary.isCredit 
+                                            ? 'Incluye el 1,2% de imp. sello sobre consumos positivos en este mes y próximo cierre.'
+                                            : 'Total neto por integrante en este mes y próximo cierre.'}
+                                    </p>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         {Object.entries(activeCardSummary.byMember).map(([memberName, info]) => {
                                             const isPrimary = memberName === primaryMember;
