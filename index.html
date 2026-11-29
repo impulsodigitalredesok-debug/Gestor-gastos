@@ -101,6 +101,14 @@
             return `${yyyy}-${mm}-${dd}`;
         };
 
+        const formatMoney = (value) => {
+            const num = Number(value || 0);
+            if (num < 0) {
+                return `-$${Math.abs(num).toLocaleString('es-AR', { maximumFractionDigits: 0 })}`;
+            }
+            return `$${num.toLocaleString('es-AR', { maximumFractionDigits: 0 })}`;
+        };
+
         function App() {
             const [data, setData] = useState(DEFAULT_STATE);
             const [loading, setLoading] = useState(true);
@@ -216,7 +224,8 @@
 
             const handleAddOrUpdateExpense = async (e) => {
                 e.preventDefault();
-                if (!amount || Number(amount) <= 0) return;
+                const parsedAmount = Number(amount);
+                if (amount === '' || isNaN(parsedAmount) || parsedAmount === 0) return;
 
                 setSaving(true);
                 const parsedInstallments = isInstallment ? Number(totalInstallments) : 1;
@@ -225,8 +234,8 @@
 
                 const expenseData = {
                     id: editingId ? String(editingId) : String(Date.now()),
-                    amount: Number(amount),
-                    description: description || activeView,
+                    amount: parsedAmount,
+                    description: description || (parsedAmount < 0 ? `Reintegro ${activeView}` : activeView),
                     member: selectedMember || data.members[0],
                     section: activeView,
                     currentInstallment: editingId ? currentInstallment : (parsedInstallments > 1 ? 1 : 1),
@@ -318,7 +327,7 @@
             };
 
             const handleStartNewMonth = async () => {
-                const msg = "¡Atención!\n\nAl arrancar un nuevo mes:\n- Los gastos marcados para 'Próximo mes' pasarán a ser gastos activos de este mes.\n- Las cuotas avanzarán 1 cuota (ej: 1 de 3 -> 2 de 3) y las finalizadas se borrarán.\n- Los Gastos Fijos se mantendrán.\n- Los gastos comunes de 1 pago del mes actual se borrarán.\n\n¿Deseas continuar?";
+                const msg = "¡Atención!\n\nAl arrancar un nuevo mes:\n- Los gastos y reintegros marcados para 'Próximo mes' pasarán a ser movimientos activos de este mes.\n- Las cuotas avanzarán 1 cuota (ej: 1 de 3 -> 2 de 3) y las finalizadas se borrarán.\n- Los Gastos Fijos se mantendrán.\n- Los movimientos comunes de 1 pago del mes actual se borrarán.\n\n¿Deseas continuar?";
                 if (!window.confirm(msg)) return;
 
                 setSaving(true);
@@ -417,9 +426,25 @@
                     );
                     
                     const subtotal = currentMonthCardExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
-                    const taxStamp = cardObj.isCredit ? subtotal * 0.012 : 0;
+                    const taxableSubtotal = currentMonthCardExpenses
+                        .filter(e => Number(e.amount || 0) > 0)
+                        .reduce((sum, e) => sum + Number(e.amount || 0), 0);
+                    const taxStamp = cardObj.isCredit ? taxableSubtotal * 0.012 : 0;
                     const total = subtotal + taxStamp;
                     const nextMonthTotal = nextMonthCardExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+
+                    const byMember = {};
+                    data.members.forEach(m => { byMember[m] = { current: 0, next: 0 }; });
+                    data.expenses
+                        .filter(e => e.section === cardName)
+                        .forEach(e => {
+                            if (!byMember[e.member]) byMember[e.member] = { current: 0, next: 0 };
+                            if (isNextMonthItem(e.isNextMonth)) {
+                                byMember[e.member].next += Number(e.amount || 0);
+                            } else {
+                                byMember[e.member].current += Number(e.amount || 0);
+                            }
+                        });
 
                     return {
                         name: cardName,
@@ -428,10 +453,15 @@
                         taxStamp,
                         total,
                         nextMonthTotal,
+                        byMember,
                         count: currentMonthCardExpenses.length
                     };
                 });
-            }, [data.cards, data.expenses]);
+            }, [data.cards, data.expenses, data.members]);
+
+            const activeCardSummary = useMemo(() => {
+                return cardSummaries.find(c => c.name === activeView) || null;
+            }, [cardSummaries, activeView]);
 
             const totalGeneralGastos = useMemo(() => {
                 return cardSummaries.reduce((acc, c) => acc + c.total, 0);
@@ -474,7 +504,10 @@
                     const cardName = cardObj.name;
                     const items = projectedNextMonthItems.filter(i => i.section === cardName);
                     const subtotal = items.reduce((sum, i) => sum + Number(i.amount || 0), 0);
-                    const taxStamp = cardObj.isCredit ? subtotal * 0.012 : 0;
+                    const taxableSubtotal = items
+                        .filter(i => Number(i.amount || 0) > 0)
+                        .reduce((sum, i) => sum + Number(i.amount || 0), 0);
+                    const taxStamp = cardObj.isCredit ? taxableSubtotal * 0.012 : 0;
                     return {
                         name: cardName,
                         isCredit: cardObj.isCredit,
@@ -542,6 +575,7 @@
                     item.section.toLowerCase().includes(term) ||
                     String(item.amount).includes(term) ||
                     item.date.includes(term) ||
+                    (item.amount < 0 && 'reintegro'.includes(term)) ||
                     (isNextMonthItem(item.isNextMonth) && 'proximo'.includes(term))
                 );
             }, [data.expenses, activeView, searchTerm]);
@@ -554,6 +588,7 @@
                     item.member.toLowerCase().includes(term) ||
                     item.section.toLowerCase().includes(term) ||
                     item.projectedReason.toLowerCase().includes(term) ||
+                    (item.amount < 0 && 'reintegro'.includes(term)) ||
                     String(item.amount).includes(term)
                 );
             }, [projectedNextMonthItems, searchTerm]);
@@ -604,8 +639,8 @@
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
                             <div className="bg-emerald-600 text-white p-5 rounded-xl shadow">
                                 <span className="text-xs font-semibold uppercase tracking-wider opacity-80">Saldo Restante (Tu Sueldo)</span>
-                                <div className="text-3xl font-extrabold mt-1">${remainingSalary.toLocaleString('es-AR')}</div>
-                                <span className="text-xs opacity-75 mt-2 block">Sueldo Base: ${data.salary.toLocaleString('es-AR')}</span>
+                                <div className="text-3xl font-extrabold mt-1">{formatMoney(remainingSalary)}</div>
+                                <span className="text-xs opacity-75 mt-2 block">Sueldo Base: {formatMoney(data.salary)}</span>
                             </div>
 
                             <div className="bg-indigo-600 text-white p-5 rounded-xl shadow">
@@ -621,10 +656,10 @@
                             <div className="bg-slate-800 text-white p-5 rounded-xl shadow">
                                 <span className="text-xs font-semibold uppercase tracking-wider opacity-80">Total General Mes Actual</span>
                                 <div className="text-3xl font-extrabold mt-1">
-                                    ${totalGeneralGastos.toLocaleString('es-AR', { maximumFractionDigits: 0 })}
+                                    {formatMoney(totalGeneralGastos)}
                                 </div>
                                 <span className="text-xs text-slate-400 mt-2 block">
-                                    Próximo mes (post-cierre): ${nextMonthExpensesTotal.toLocaleString('es-AR', { maximumFractionDigits: 0 })}
+                                    Próximo mes (post-cierre): {formatMoney(nextMonthExpensesTotal)}
                                 </span>
                             </div>
                         </div>
@@ -663,16 +698,16 @@
                                             <span>💳 {cardInfo.name}</span>
                                         </div>
                                         <div className="mt-1 flex items-center gap-1 text-[11px]">
-                                            <span className="font-extrabold">${cardInfo.total.toLocaleString('es-AR', { maximumFractionDigits: 0 })}</span>
+                                            <span className="font-extrabold">{formatMoney(cardInfo.total)}</span>
                                             {cardInfo.isCredit && (
                                                 <span className={`opacity-80 text-[10px] ${isSelected ? 'text-indigo-200' : 'text-slate-500'}`}>
-                                                    (sub: ${cardInfo.subtotal.toLocaleString('es-AR', { maximumFractionDigits: 0 })})
+                                                    (sub: {formatMoney(cardInfo.subtotal)})
                                                 </span>
                                             )}
                                         </div>
-                                        {cardInfo.nextMonthTotal > 0 && (
+                                        {cardInfo.nextMonthTotal !== 0 && (
                                             <div className={`text-[10px] mt-0.5 ${isSelected ? 'text-amber-200' : 'text-amber-700 font-semibold'}`}>
-                                                Próx mes: ${cardInfo.nextMonthTotal.toLocaleString('es-AR', { maximumFractionDigits: 0 })}
+                                                Próx mes: {formatMoney(cardInfo.nextMonthTotal)}
                                             </div>
                                         )}
                                     </button>
@@ -694,8 +729,8 @@
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div className="bg-emerald-700 text-white p-5 rounded-xl shadow">
                                     <span className="text-xs font-semibold uppercase tracking-wider opacity-80">Saldo Restante Próx. Mes</span>
-                                    <div className="text-3xl font-extrabold mt-1">${nextMonthRemainingSalary.toLocaleString('es-AR', { maximumFractionDigits: 0 })}</div>
-                                    <span className="text-xs opacity-75 mt-2 block">Sueldo Base: ${data.salary.toLocaleString('es-AR')}</span>
+                                    <div className="text-3xl font-extrabold mt-1">{formatMoney(nextMonthRemainingSalary)}</div>
+                                    <span className="text-xs opacity-75 mt-2 block">Sueldo Base: {formatMoney(data.salary)}</span>
                                 </div>
 
                                 <div className="bg-indigo-700 text-white p-5 rounded-xl shadow">
@@ -723,7 +758,7 @@
                                 <div className="bg-amber-700 text-white p-5 rounded-xl shadow">
                                     <span className="text-xs font-semibold uppercase tracking-wider opacity-80">Total General Próx. Mes</span>
                                     <div className="text-3xl font-extrabold mt-1">
-                                        ${nextMonthTotalGeneral.toLocaleString('es-AR', { maximumFractionDigits: 0 })}
+                                        {formatMoney(nextMonthTotalGeneral)}
                                     </div>
                                     <span className="text-xs opacity-80 mt-2 block">Post-cierre + Cuotas + Fijos</span>
                                 </div>
@@ -731,18 +766,18 @@
 
                             <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
                                 <h3 className="font-bold text-slate-800 mb-1">💳 Totales Proyectados por Tarjeta / Sección</h3>
-                                <p className="text-xs text-slate-500 mb-4">Incluye 1,2% sello en crédito sobre los consumos proyectados del próximo mes.</p>
+                                <p className="text-xs text-slate-500 mb-4">Incluye 1,2% sello en crédito solo sobre consumos positivos (los reintegros no llevan sello).</p>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     {nextMonthCardTotals.map(c => (
                                         <div key={c.name} className="p-3 bg-slate-50 rounded-lg border border-slate-200">
                                             <div className="flex justify-between items-center">
                                                 <span className="font-bold text-slate-800 text-sm">{c.name}</span>
-                                                <span className="font-extrabold text-slate-900 text-base">${c.total.toLocaleString('es-AR', { maximumFractionDigits: 0 })}</span>
+                                                <span className="font-extrabold text-slate-900 text-base">{formatMoney(c.total)}</span>
                                             </div>
-                                            {c.isCredit && c.subtotal > 0 && (
+                                            {c.isCredit && (c.subtotal !== 0 || c.taxStamp > 0) && (
                                                 <div className="text-[11px] text-slate-500 flex justify-between mt-1 pt-1 border-t border-slate-200">
-                                                    <span>Sub: ${c.subtotal.toLocaleString('es-AR')}</span>
-                                                    <span className="text-amber-700">+ Sello: ${c.taxStamp.toLocaleString('es-AR', { maximumFractionDigits: 0 })}</span>
+                                                    <span>Sub: {formatMoney(c.subtotal)}</span>
+                                                    <span className="text-amber-700">+ Sello: {formatMoney(c.taxStamp)}</span>
                                                 </div>
                                             )}
                                         </div>
@@ -753,7 +788,7 @@
                             <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
                                 <input 
                                     type="text" 
-                                    placeholder="🔍 Filtrar movimientos del próximo mes (post-cierre, cuota, fijo, detalle, monto)..." 
+                                    placeholder="🔍 Filtrar movimientos del próximo mes (post-cierre, reintegro, cuota, fijo, detalle, monto)..." 
                                     value={searchTerm}
                                     onChange={e => setSearchTerm(e.target.value)}
                                     className="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-amber-500"
@@ -769,24 +804,30 @@
                                     <div className="p-8 text-center text-slate-400 text-sm">No hay movimientos marcados para el próximo mes, cuotas pendientes ni fijos.</div>
                                 ) : (
                                     <div className="divide-y divide-slate-100">
-                                        {filteredNextMonthItems.map((item, idx) => (
-                                            <div key={`${item.id}-${idx}`} className="p-4 flex flex-wrap justify-between items-center gap-3 hover:bg-slate-50 transition">
-                                                <div>
-                                                    <div className="font-semibold text-slate-800 text-sm">{item.description}</div>
-                                                    <div className="flex flex-wrap gap-2 mt-1 items-center">
-                                                        <span className="text-[11px] bg-amber-100 text-amber-900 px-2 py-0.5 rounded font-bold">{item.projectedReason}</span>
-                                                        <span className="text-[11px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-bold">{item.section}</span>
-                                                        <span className="text-[11px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded font-medium">{item.member}</span>
-                                                        {item.projectedInstallment && (
-                                                            <span className="text-[11px] bg-purple-100 text-purple-700 font-bold px-2 py-0.5 rounded">
-                                                                Será Cuota {item.projectedInstallment}
-                                                            </span>
-                                                        )}
+                                        {filteredNextMonthItems.map((item, idx) => {
+                                            const isRefund = Number(item.amount) < 0;
+                                            return (
+                                                <div key={`${item.id}-${idx}`} className={`p-4 flex flex-wrap justify-between items-center gap-3 transition ${isRefund ? 'bg-emerald-50/50 hover:bg-emerald-50' : 'hover:bg-slate-50'}`}>
+                                                    <div>
+                                                        <div className="font-semibold text-slate-800 text-sm">{item.description}</div>
+                                                        <div className="flex flex-wrap gap-2 mt-1 items-center">
+                                                            {isRefund && (
+                                                                <span className="text-[11px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">Reintegro</span>
+                                                            )}
+                                                            <span className="text-[11px] bg-amber-100 text-amber-900 px-2 py-0.5 rounded font-bold">{item.projectedReason}</span>
+                                                            <span className="text-[11px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-bold">{item.section}</span>
+                                                            <span className="text-[11px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded font-medium">{item.member}</span>
+                                                            {item.projectedInstallment && (
+                                                                <span className="text-[11px] bg-purple-100 text-purple-700 font-bold px-2 py-0.5 rounded">
+                                                                    Será Cuota {item.projectedInstallment}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     </div>
+                                                    <div className={`font-bold text-base ${isRefund ? 'text-emerald-700' : 'text-slate-900'}`}>{formatMoney(item.amount)}</div>
                                                 </div>
-                                                <div className="font-bold text-slate-900 text-base">${item.amount.toLocaleString('es-AR')}</div>
-                                            </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 )}
                             </div>
@@ -800,7 +841,7 @@
                                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">🔍 Buscar en todos los movimientos</label>
                                 <input 
                                     type="text" 
-                                    placeholder="Buscar por detalle, tarjeta, integrante, monto o fecha..." 
+                                    placeholder="Buscar por detalle, tarjeta, integrante, reintegro, monto o fecha..." 
                                     value={searchTerm}
                                     onChange={e => setSearchTerm(e.target.value)}
                                     className="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
@@ -816,29 +857,35 @@
                                         <div className="p-8 text-center text-slate-400 text-sm">No se encontraron movimientos.</div>
                                     ) : (
                                         <div className="divide-y divide-slate-100">
-                                            {filteredExpenses.map(item => (
-                                                <div key={item.id} className="p-4 flex flex-wrap justify-between items-center gap-3 hover:bg-slate-50 transition">
-                                                    <div>
-                                                        <div className="font-semibold text-slate-800 text-sm">{item.description}</div>
-                                                        <div className="flex flex-wrap gap-2 mt-1 items-center">
-                                                            <span className="text-[11px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-bold">{item.section}</span>
-                                                            <span className="text-[11px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded font-medium">{item.member}</span>
-                                                            <span className="text-[11px] text-slate-400">{item.date}</span>
-                                                            {isNextMonthItem(item.isNextMonth) && (
-                                                                <span className="text-[11px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded">
-                                                                    Próximo Mes (Post-cierre)
-                                                                </span>
-                                                            )}
-                                                            {item.totalInstallments > 1 && (
-                                                                <span className="text-[11px] bg-purple-100 text-purple-700 font-bold px-2 py-0.5 rounded">
-                                                                    Cuota {item.currentInstallment} de {item.totalInstallments}
-                                                                </span>
-                                                            )}
+                                            {filteredExpenses.map(item => {
+                                                const isRefund = Number(item.amount) < 0;
+                                                return (
+                                                    <div key={item.id} className={`p-4 flex flex-wrap justify-between items-center gap-3 transition ${isRefund ? 'bg-emerald-50/50 hover:bg-emerald-50' : 'hover:bg-slate-50'}`}>
+                                                        <div>
+                                                            <div className="font-semibold text-slate-800 text-sm">{item.description}</div>
+                                                            <div className="flex flex-wrap gap-2 mt-1 items-center">
+                                                                {isRefund && (
+                                                                    <span className="text-[11px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">Reintegro</span>
+                                                                )}
+                                                                <span className="text-[11px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-bold">{item.section}</span>
+                                                                <span className="text-[11px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded font-medium">{item.member}</span>
+                                                                <span className="text-[11px] text-slate-400">{item.date}</span>
+                                                                {isNextMonthItem(item.isNextMonth) && (
+                                                                    <span className="text-[11px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded">
+                                                                        Próximo Mes (Post-cierre)
+                                                                    </span>
+                                                                )}
+                                                                {item.totalInstallments > 1 && (
+                                                                    <span className="text-[11px] bg-purple-100 text-purple-700 font-bold px-2 py-0.5 rounded">
+                                                                        Cuota {item.currentInstallment} de {item.totalInstallments}
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                         </div>
+                                                        <div className={`font-bold text-base ${isRefund ? 'text-emerald-700' : 'text-slate-900'}`}>{formatMoney(item.amount)}</div>
                                                     </div>
-                                                    <div className="font-bold text-slate-900 text-base">${item.amount.toLocaleString('es-AR')}</div>
-                                                </div>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                     )}
                                 </div>
@@ -846,23 +893,23 @@
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
                                         <h3 className="font-bold text-slate-800 mb-1">💳 Totales por Sección / Tarjeta</h3>
-                                        <p className="text-xs text-slate-500 mb-4">Mes actual (+ 1,2% sello en crédito). Los post-cierre pasan al próximo mes.</p>
+                                        <p className="text-xs text-slate-500 mb-4">Mes actual (+ 1,2% sello sobre consumos positivos). Los reintegros descuentan sin sello.</p>
                                         <div className="space-y-4">
                                             {cardSummaries.map(card => (
                                                 <div key={card.name} onClick={() => setActiveView(card.name)} className="p-3 bg-slate-50 hover:bg-slate-100 cursor-pointer rounded-lg border border-slate-200 transition">
                                                     <div className="flex justify-between items-center mb-1">
                                                         <span className="font-bold text-slate-800">{card.name}</span>
-                                                        <span className="font-extrabold text-slate-900 text-lg">${card.total.toLocaleString('es-AR', { maximumFractionDigits: 0 })}</span>
+                                                        <span className="font-extrabold text-slate-900 text-lg">{formatMoney(card.total)}</span>
                                                     </div>
                                                     {card.isCredit && (
                                                         <div className="text-[11px] text-slate-500 flex justify-between pt-2 border-t border-slate-200">
-                                                            <span>Consumos mes: ${card.subtotal.toLocaleString('es-AR')}</span>
-                                                            <span className="text-amber-700 font-medium">+ Imp. Sello (1,2%): ${card.taxStamp.toLocaleString('es-AR', { maximumFractionDigits: 0 })}</span>
+                                                            <span>Subtotal neto mes: {formatMoney(card.subtotal)}</span>
+                                                            <span className="text-amber-700 font-medium">+ Imp. Sello (1,2%): {formatMoney(card.taxStamp)}</span>
                                                         </div>
                                                     )}
-                                                    {card.nextMonthTotal > 0 && (
+                                                    {card.nextMonthTotal !== 0 && (
                                                         <div className="text-[11px] text-amber-800 font-semibold pt-1">
-                                                            📌 Próx. cierre: ${card.nextMonthTotal.toLocaleString('es-AR')}
+                                                            📌 Próx. cierre: {formatMoney(card.nextMonthTotal)}
                                                         </div>
                                                     )}
                                                 </div>
@@ -885,10 +932,10 @@
                                                             </span>
                                                         </div>
                                                         <div className="text-right">
-                                                            <span className="font-bold text-slate-900 text-base block">${info.current.toLocaleString('es-AR')}</span>
-                                                            {info.next > 0 && (
+                                                            <span className="font-bold text-slate-900 text-base block">{formatMoney(info.current)}</span>
+                                                            {info.next !== 0 && (
                                                                 <span className="text-[10px] text-amber-800 font-semibold">
-                                                                    Próx: +${info.next.toLocaleString('es-AR')}
+                                                                    Próx: {info.next > 0 ? `+${formatMoney(info.next)}` : formatMoney(info.next)}
                                                                 </span>
                                                             )}
                                                         </div>
@@ -905,10 +952,45 @@
                     {/* VISTA: SECCIÓN ESPECÍFICA */}
                     {activeView !== 'summary' && activeView !== 'settings' && activeView !== 'nextMonth' && (
                         <div className="space-y-6">
+                            {activeCardSummary && (
+                                <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                                    <div className="flex flex-wrap justify-between items-baseline gap-2 mb-1">
+                                        <h3 className="font-bold text-slate-800">👥 Consumo por Integrante en {activeView}</h3>
+                                        <span className="text-xs font-bold text-slate-700">
+                                            Total sección mes: {formatMoney(activeCardSummary.total)}
+                                        </span>
+                                    </div>
+                                    <p className="text-xs text-slate-500 mb-4">Consumo de este mes vs. pendiente para el próximo cierre en {activeView}.</p>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        {Object.entries(activeCardSummary.byMember).map(([memberName, info]) => {
+                                            const isPrimary = memberName === primaryMember;
+                                            return (
+                                                <div key={memberName} className="p-3 bg-slate-50 rounded-lg border border-slate-200 flex justify-between items-center">
+                                                    <div>
+                                                        <div className="font-bold text-slate-800 text-sm">{memberName}</div>
+                                                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${isPrimary ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-800'}`}>
+                                                            {isPrimary ? 'Descuenta de Tu Sueldo' : 'No descuenta de Tu Sueldo'}
+                                                        </span>
+                                                    </div>
+                                                    <div className="text-right">
+                                                        <span className="font-bold text-slate-900 text-base block">{formatMoney(info.current)}</span>
+                                                        {info.next !== 0 && (
+                                                            <span className="text-[10px] text-amber-800 font-semibold">
+                                                                Próx: {info.next > 0 ? `+${formatMoney(info.next)}` : formatMoney(info.next)}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+
                             <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
                                 <div className="flex justify-between items-center mb-4">
                                     <h3 className="text-sm font-bold uppercase tracking-wider text-indigo-600">
-                                        {editingId ? `✏️ Editando movimiento en: ` : `➕ Cargar Gasto en: `} <span className="underline">{activeView}</span>
+                                        {editingId ? `✏️ Editando movimiento en: ` : `➕ Cargar Movimiento en: `} <span className="underline">{activeView}</span>
                                     </h3>
                                     {editingId && (
                                         <button onClick={handleCancelEdit} className="text-xs bg-slate-200 hover:bg-slate-300 px-2.5 py-1 rounded font-semibold text-slate-700">
@@ -918,19 +1000,20 @@
                                 </div>
                                 <form onSubmit={handleAddOrUpdateExpense} className="grid grid-cols-1 md:grid-cols-3 gap-3">
                                     <div>
-                                        <label className="block text-xs font-medium text-slate-500 mb-1">Monto ($)</label>
+                                        <label className="block text-xs font-medium text-slate-500 mb-1">Monto ($) <span className="text-emerald-600 font-semibold">(negativo = reintegro)</span></label>
                                         <input 
                                             type="number" 
+                                            step="any"
                                             required 
-                                            placeholder="ej: 15000"
+                                            placeholder="ej: 15000 o -5000"
                                             value={amount} 
                                             onChange={e => setAmount(e.target.value)}
-                                            className="w-full border border-slate-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                                            className={`w-full border rounded-lg p-2 text-sm outline-none focus:ring-2 ${Number(amount) < 0 ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900 font-semibold focus:ring-emerald-500' : 'border-slate-300 focus:ring-indigo-500'}`}
                                         />
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-medium text-slate-500 mb-1">¿Quién hizo la compra?</label>
+                                        <label className="block text-xs font-medium text-slate-500 mb-1">¿Quién hizo la compra / reintegro?</label>
                                         <select 
                                             value={selectedMember} 
                                             onChange={e => setSelectedMember(e.target.value)}
@@ -941,7 +1024,7 @@
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-medium text-slate-500 mb-1">Fecha del Gasto</label>
+                                        <label className="block text-xs font-medium text-slate-500 mb-1">Fecha del Movimiento</label>
                                         <input 
                                             type="date" 
                                             value={expenseDate} 
@@ -954,7 +1037,7 @@
                                         <label className="block text-xs font-medium text-slate-500 mb-1">Detalle / Comercio</label>
                                         <input 
                                             type="text" 
-                                            placeholder="ej: Supermercado Coto / ARBA"
+                                            placeholder="ej: Supermercado Coto / Reintegro Promo Banco"
                                             value={description} 
                                             onChange={e => setDescription(e.target.value)}
                                             className="w-full border border-slate-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
@@ -997,7 +1080,7 @@
                                                 className="w-4 h-4 text-amber-600 rounded"
                                             />
                                             <label htmlFor="isNextMonth" className="text-xs font-bold text-amber-900">
-                                                Ya cerró tarjeta / Para próximo mes (no descuenta hoy ni se borra al renovar)
+                                                Ya cerró tarjeta / Para próximo mes (no impacta hoy ni se borra al renovar)
                                             </label>
                                         </div>
 
@@ -1011,7 +1094,7 @@
                                                     className="w-4 h-4 text-indigo-600 rounded"
                                                 />
                                                 <label htmlFor="isRecurring" className="text-xs text-slate-600">
-                                                    Gasto Fijo mensual (se mantiene al renovar mes)
+                                                    Fijo mensual (se mantiene al renovar mes)
                                                 </label>
                                             </div>
                                         )}
@@ -1021,9 +1104,9 @@
                                         <button 
                                             type="submit" 
                                             disabled={saving}
-                                            className={`w-full text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition shadow-sm disabled:opacity-50 ${editingId ? 'bg-amber-600 hover:bg-amber-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}
+                                            className={`w-full text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition shadow-sm disabled:opacity-50 ${editingId ? 'bg-amber-600 hover:bg-amber-700' : (Number(amount) < 0 ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-indigo-600 hover:bg-indigo-700')}`}
                                         >
-                                            {saving ? 'Guardando...' : (editingId ? '💾 Actualizar Movimiento' : `+ Registrar en ${activeView}`)}
+                                            {saving ? 'Guardando...' : (editingId ? '💾 Actualizar Movimiento' : (Number(amount) < 0 ? `+ Registrar Reintegro en ${activeView}` : `+ Registrar Gasto en ${activeView}`))}
                                         </button>
                                     </div>
                                 </form>
@@ -1050,47 +1133,55 @@
                                     <div className="p-8 text-center text-slate-400 text-sm">No se encontraron movimientos.</div>
                                 ) : (
                                     <div className="divide-y divide-slate-100">
-                                        {filteredExpenses.map(item => (
-                                            <div key={item.id} className={`p-4 flex flex-wrap justify-between items-center gap-3 transition ${editingId === item.id ? 'bg-amber-50' : 'hover:bg-slate-50'}`}>
-                                                <div>
-                                                    <div className="font-semibold text-slate-800 text-sm">{item.description}</div>
-                                                    <div className="flex flex-wrap gap-2 mt-1 items-center">
-                                                        <span className="text-[11px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded font-medium">{item.member}</span>
-                                                        <span className="text-[11px] text-slate-400">{item.date}</span>
-                                                        {isNextMonthItem(item.isNextMonth) && (
-                                                            <span className="text-[11px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded">
-                                                                Próximo Mes (Post-cierre)
-                                                            </span>
-                                                        )}
-                                                        {item.totalInstallments > 1 && (
-                                                            <span className="text-[11px] bg-purple-100 text-purple-700 font-bold px-2 py-0.5 rounded">
-                                                                Cuota {item.currentInstallment} de {item.totalInstallments}
-                                                            </span>
-                                                        )}
-                                                        {isRecurringItem(item.isRecurring) && (
-                                                            <span className="text-[11px] bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded">
-                                                                Fijo / Recurrente
-                                                            </span>
-                                                        )}
+                                        {filteredExpenses.map(item => {
+                                            const isRefund = Number(item.amount) < 0;
+                                            return (
+                                                <div key={item.id} className={`p-4 flex flex-wrap justify-between items-center gap-3 transition ${editingId === item.id ? 'bg-amber-50' : (isRefund ? 'bg-emerald-50/40 hover:bg-emerald-50' : 'hover:bg-slate-50')}`}>
+                                                    <div>
+                                                        <div className="font-semibold text-slate-800 text-sm">{item.description}</div>
+                                                        <div className="flex flex-wrap gap-2 mt-1 items-center">
+                                                            {isRefund && (
+                                                                <span className="text-[11px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">
+                                                                    Reintegro
+                                                                </span>
+                                                            )}
+                                                            <span className="text-[11px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded font-medium">{item.member}</span>
+                                                            <span className="text-[11px] text-slate-400">{item.date}</span>
+                                                            {isNextMonthItem(item.isNextMonth) && (
+                                                                <span className="text-[11px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded">
+                                                                    Próximo Mes (Post-cierre)
+                                                                </span>
+                                                            )}
+                                                            {item.totalInstallments > 1 && (
+                                                                <span className="text-[11px] bg-purple-100 text-purple-700 font-bold px-2 py-0.5 rounded">
+                                                                    Cuota {item.currentInstallment} de {item.totalInstallments}
+                                                                </span>
+                                                            )}
+                                                            {isRecurringItem(item.isRecurring) && (
+                                                                <span className="text-[11px] bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded">
+                                                                    Fijo / Recurrente
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-2">
+                                                        <span className={`font-bold text-base mr-2 ${isRefund ? 'text-emerald-700' : 'text-slate-900'}`}>{formatMoney(item.amount)}</span>
+                                                        <button 
+                                                            onClick={() => handleStartEdit(item)}
+                                                            className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-2.5 py-1.5 rounded transition flex items-center gap-1"
+                                                        >
+                                                            ✏️ Editar
+                                                        </button>
+                                                        <button 
+                                                            onClick={() => handleDeleteExpense(item.id, item.description)}
+                                                            className="text-xs bg-red-50 hover:bg-red-100 text-red-600 font-semibold px-2.5 py-1.5 rounded transition flex items-center gap-1"
+                                                        >
+                                                            🗑️ Eliminar
+                                                        </button>
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center gap-2">
-                                                    <span className="font-bold text-slate-900 text-base mr-2">${item.amount.toLocaleString('es-AR')}</span>
-                                                    <button 
-                                                        onClick={() => handleStartEdit(item)}
-                                                        className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-2.5 py-1.5 rounded transition flex items-center gap-1"
-                                                    >
-                                                        ✏️ Editar
-                                                    </button>
-                                                    <button 
-                                                        onClick={() => handleDeleteExpense(item.id, item.description)}
-                                                        className="text-xs bg-red-50 hover:bg-red-100 text-red-600 font-semibold px-2.5 py-1.5 rounded transition flex items-center gap-1"
-                                                    >
-                                                        🗑️ Eliminar
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 )}
                             </div>
