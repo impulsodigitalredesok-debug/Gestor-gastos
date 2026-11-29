@@ -246,7 +246,6 @@
                         body: JSON.stringify({ action: actionType, expense: expenseData })
                     });
 
-                    // Pausa breve para dar tiempo a que Google Sheets escriba antes de refrescar
                     await new Promise(resolve => setTimeout(resolve, 900));
                     await fetchData();
 
@@ -506,19 +505,13 @@
 
                 const now = new Date();
                 const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-                const currentPay = toLocalMidnight(data.payDate);
 
-                let start = today;
-                if (currentPay && currentPay < end) {
-                    start = currentPay;
-                }
-
-                const diffDays = Math.round((end - start) / (1000 * 60 * 60 * 24));
+                const diffDays = Math.round((end - today) / (1000 * 60 * 60 * 24));
                 return {
                     days: diffDays > 0 ? diffDays : 1,
                     isCustom: true
                 };
-            }, [nextPayDate, data.payDate]);
+            }, [nextPayDate]);
 
             const nextMonthDailyBudget = nextCycleInfo.days > 0 ? (nextMonthRemainingSalary / nextCycleInfo.days) : nextMonthRemainingSalary;
 
