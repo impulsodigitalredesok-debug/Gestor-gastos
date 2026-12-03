@@ -50,7 +50,7 @@
     <script type="text/babel">
         const { useState, useEffect, useMemo } = React;
 
-        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzoe7NlqHPPM99nMTSHm97JQoOMIaHKDkfAOWagzA9fkOcVjaPi_cmNWtp4WUbJuOEQ/exec";
+        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyHXjJc1dTBFyhgVZYTbVYvzlx9Bi3EFSPiC7BGeu6LaqabjNs9r5kFcZVEFug21DGI/exec";
 
         const DEFAULT_STATE = {
             salary: 0,
@@ -65,8 +65,51 @@
                 { name: 'Impuestos', isCredit: false },
                 { name: 'Otros', isCredit: false }
             ],
-            expenses: []
+            expenses: [],
+            balanceRows: [],
+            superItems: []
         };
+
+        const DEFAULT_BALANCE_SEED = [
+            { id: 'bal_ca_hipo', label: 'CA HIPO', type: 'income', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 1 },
+            { id: 'bal_ca_macro', label: 'CA MACRO', type: 'income', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 2 },
+            { id: 'bal_naranja_x', label: 'Naranja X', type: 'income', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 3 },
+            { id: 'bal_ca_gal', label: 'CA GAL', type: 'income', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 4 },
+            { id: 'bal_acc_gal', label: 'Acc gal', type: 'income', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 5 },
+            { id: 'bal_ca_bapro', label: 'CA BAPRO', type: 'income', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 6 },
+            { id: 'bal_ca_nac_deb', label: 'CA NAC deb aut', type: 'income', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 7 },
+            { id: 'bal_ca_bbva', label: 'CA BBVA', type: 'income', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 8 },
+            { id: 'bal_bille', label: 'BILLE', type: 'income', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 9 },
+            { id: 'bal_balanz', label: 'BALANZ', type: 'income', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 10 },
+            { id: 'bal_fci', label: 'FCI', type: 'income', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 11 },
+            { id: 'bal_pasta_decor', label: 'Pasta Decor', type: 'income', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 12 },
+            { id: 'bal_rec_decor', label: 'recuperar decor', type: 'income', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 13 },
+            { id: 'bal_lolo', label: 'Lolo', type: 'income', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 14 },
+            { id: 'bal_juani', label: 'Juani', type: 'income', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 15 },
+
+            { id: 'bal_diezmo', label: 'Diezmo', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 16 },
+            { id: 'bal_agua', label: 'Agua', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 17 },
+            { id: 'bal_luz', label: 'LUZ', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '30/11', isDebit: true, debitFrom: 'deb prov', active: true, note: '', sortOrder: 18 },
+            { id: 'bal_gas', label: 'GAS', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '03/12', isDebit: true, debitFrom: 'deb prov', active: true, note: '', sortOrder: 19 },
+            { id: 'bal_serv_san', label: 'SERV SAN', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '10/12', isDebit: true, debitFrom: 'deb hipo', active: true, note: '', sortOrder: 20 },
+            { id: 'bal_patente_muni', label: 'Patente Muni', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '10/12', isDebit: true, debitFrom: 'deb hipo', active: true, note: '', sortOrder: 21 },
+            { id: 'bal_arba', label: 'ARBA', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '13/10', isDebit: true, debitFrom: 'deb prov', active: true, note: '', sortOrder: 22 },
+            { id: 'bal_flow', label: 'Flow', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '09/12', isDebit: true, debitFrom: 'deb prov', active: true, note: '', sortOrder: 23 },
+            { id: 'bal_ingles', label: 'INGLES', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '10/12', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 24 },
+            { id: 'bal_merpago', label: 'Merpago', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 25 },
+            { id: 'bal_cheque', label: 'CHEQUE', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '20/11', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 26 },
+            { id: 'bal_colonia', label: 'Colonia', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 27 },
+            { id: 'bal_swiss', label: 'Swiss Medical', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 28 },
+            { id: 'bal_anses', label: 'Anses', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 29 },
+            { id: 'bal_uber', label: 'Uber', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 30 },
+            { id: 'bal_decor', label: 'Decor', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 31 },
+            { id: 'bal_mati', label: 'MATI', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 32 },
+            { id: 'bal_eli', label: 'ELI', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 33 },
+            { id: 'bal_meli', label: 'MELI', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 34 },
+            { id: 'bal_co', label: 'CO', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 35 },
+            { id: 'bal_ovaldo', label: 'OVALDO', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 36 },
+            { id: 'bal_igle', label: 'Igle', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 37 }
+        ];
 
         const normalizeMembers = (rawMembers) => {
             if (!Array.isArray(rawMembers) || rawMembers.length === 0) {
@@ -83,15 +126,14 @@
             });
         };
 
-        const isNextMonthItem = (val) => {
+        const parseBool = (val, fallback = false) => {
             if (typeof val === 'boolean') return val;
-            if (typeof val === 'string') return val.trim().toLowerCase() === 'true';
-            return Boolean(val);
-        };
-
-        const isRecurringItem = (val) => {
-            if (typeof val === 'boolean') return val;
-            if (typeof val === 'string') return val.trim().toLowerCase() === 'true';
+            if (typeof val === 'string') {
+                const clean = val.trim().toLowerCase();
+                if (clean === 'true') return true;
+                if (clean === 'false') return false;
+            }
+            if (val === undefined || val === null || val === '') return fallback;
             return Boolean(val);
         };
 
@@ -119,6 +161,23 @@
             return `${yyyy}-${mm}-${dd}`;
         };
 
+        const parseDueSortValue = (dueStr) => {
+            if (!dueStr || !String(dueStr).trim()) return 99999999;
+            const clean = String(dueStr).trim();
+            const isoMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (isoMatch) {
+                return Number(`${isoMatch[1]}${isoMatch[2]}${isoMatch[3]}`);
+            }
+            const dmMatch = clean.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
+            if (dmMatch) {
+                const day = String(dmMatch[1]).padStart(2, '0');
+                const month = String(dmMatch[2]).padStart(2, '0');
+                const year = dmMatch[3] ? (dmMatch[3].length === 2 ? `20${dmMatch[3]}` : dmMatch[3]) : '2026';
+                return Number(`${year}${month}${day}`);
+            }
+            return 99999990;
+        };
+
         const formatMoney = (value) => {
             const num = Number(value || 0);
             if (num < 0) {
@@ -137,7 +196,7 @@
             const [searchTerm, setSearchTerm] = useState('');
             const [nextPayDate, setNextPayDate] = useState('');
 
-            // Formulario carga / edición
+            // Formulario carga / edición de movimiento
             const [editingId, setEditingId] = useState(null);
             const [amount, setAmount] = useState('');
             const [description, setDescription] = useState('');
@@ -148,6 +207,32 @@
             const [currentInstallment, setCurrentInstallment] = useState(1);
             const [isRecurring, setIsRecurring] = useState(false);
             const [isNextMonth, setIsNextMonth] = useState(false);
+            const [sendToBalance, setSendToBalance] = useState(false);
+            const [dueDate, setDueDate] = useState('');
+            const [isDebit, setIsDebit] = useState(false);
+            const [debitFrom, setDebitFrom] = useState('');
+
+            // Balance controls
+            const [balanceFilter, setBalanceFilter] = useState('all'); // 'all' | 'debit' | 'income' | 'expense'
+            const [sortByDue, setSortByDue] = useState(false);
+            const [editingBalanceId, setEditingBalanceId] = useState(null);
+            const [balanceDraftAmount, setBalanceDraftAmount] = useState('');
+            const [balanceDraftDueDate, setBalanceDraftDueDate] = useState('');
+            const [balanceDraftIsDebit, setBalanceDraftIsDebit] = useState(false);
+            const [balanceDraftDebitFrom, setBalanceDraftDebitFrom] = useState('');
+            const [balanceDraftNote, setBalanceDraftNote] = useState('');
+
+            const [newBalLabel, setNewBalLabel] = useState('');
+            const [newBalType, setNewBalType] = useState('expense');
+            const [newBalAmount, setNewBalAmount] = useState('');
+            const [newBalDueDate, setNewBalDueDate] = useState('');
+            const [newBalIsDebit, setNewBalIsDebit] = useState(false);
+            const [newBalDebitFrom, setNewBalDebitFrom] = useState('');
+
+            // Súper
+            const [newSuperText, setNewSuperText] = useState('');
+            const [newSuperMember, setNewSuperMember] = useState('');
+            const [hideBoughtSuper, setHideBoughtSuper] = useState(false);
 
             // Ajustes
             const [newSalary, setNewSalary] = useState('');
@@ -172,7 +257,7 @@
                     return;
                 }
                 deferredPrompt.prompt();
-                const { outcome } = await deferredPrompt.userChoice;
+                await deferredPrompt.userChoice;
                 setDeferredPrompt(null);
             };
 
@@ -188,22 +273,60 @@
                             amount: Number(exp.amount || 0),
                             currentInstallment: Number(exp.currentInstallment || 1),
                             totalInstallments: Number(exp.totalInstallments || 1),
-                            isRecurring: isRecurringItem(exp.isRecurring),
-                            isNextMonth: isNextMonthItem(exp.isNextMonth)
+                            isRecurring: parseBool(exp.isRecurring, false),
+                            isNextMonth: parseBool(exp.isNextMonth, false),
+                            sendToBalance: parseBool(exp.sendToBalance, false),
+                            dueDate: exp.dueDate ? String(exp.dueDate) : '',
+                            isDebit: parseBool(exp.isDebit, false),
+                            debitFrom: exp.debitFrom ? String(exp.debitFrom) : ''
                         }));
 
                         const cleanPayDate = normalizeDateInputValue(json.payDate);
                         const normalizedMembers = normalizeMembers(json.members);
+                        const normalizedCards = json.cards?.length > 0 ? json.cards : DEFAULT_STATE.cards;
+                        const loadedBalance = Array.isArray(json.balanceRows) && json.balanceRows.length > 0
+                            ? json.balanceRows.map((r, i) => ({
+                                ...r,
+                                id: String(r.id || `bal_${i}`),
+                                label: String(r.label || ''),
+                                type: r.type === 'income' ? 'income' : 'expense',
+                                kind: String(r.kind || 'manual'),
+                                refKey: String(r.refKey || ''),
+                                amount: r.amount === '' || r.amount === null || r.amount === undefined ? null : Number(r.amount),
+                                dueDate: r.dueDate ? String(r.dueDate) : '',
+                                isDebit: parseBool(r.isDebit, false),
+                                debitFrom: r.debitFrom ? String(r.debitFrom) : '',
+                                active: parseBool(r.active, true),
+                                note: r.note ? String(r.note) : '',
+                                sortOrder: Number(r.sortOrder || i + 1)
+                            }))
+                            : DEFAULT_BALANCE_SEED;
+
+                        const loadedSuper = Array.isArray(json.superItems)
+                            ? json.superItems.map((it, i) => ({
+                                id: String(it.id || `sup_${i}`),
+                                text: String(it.text || ''),
+                                member: String(it.member || normalizedMembers[0]?.name || ''),
+                                bought: parseBool(it.bought, false),
+                                createdAt: String(it.createdAt || '')
+                            }))
+                            : [];
 
                         setData(prev => ({
                             ...prev,
                             salary: json.salary !== undefined ? Number(json.salary) : prev.salary,
                             payDate: cleanPayDate || prev.payDate,
                             members: normalizedMembers,
-                            cards: json.cards?.length > 0 ? json.cards : prev.cards,
-                            expenses: normalizedExpenses
+                            cards: normalizedCards,
+                            expenses: normalizedExpenses,
+                            balanceRows: loadedBalance,
+                            superItems: loadedSuper
                         }));
-                        if (normalizedMembers.length > 0 && !selectedMember) setSelectedMember(normalizedMembers[0].name);
+
+                        if (normalizedMembers.length > 0) {
+                            if (!selectedMember) setSelectedMember(normalizedMembers[0].name);
+                            if (!newSuperMember) setNewSuperMember(normalizedMembers[0].name);
+                        }
                         if (json.salary) setNewSalary(json.salary);
                         if (cleanPayDate) setNewPayDate(cleanPayDate);
                     }
@@ -242,6 +365,65 @@
                 }
             };
 
+            const persistBalanceRows = async (nextRows, silent = false) => {
+                setSaving(true);
+                try {
+                    await fetch(SCRIPT_URL, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            action: "saveBalanceRows",
+                            balanceRows: nextRows
+                        })
+                    });
+                    setData(prev => ({ ...prev, balanceRows: nextRows }));
+                    if (!silent) {
+                        await new Promise(r => setTimeout(r, 400));
+                    }
+                } catch (err) {
+                    alert("Error al guardar el Balance.");
+                } finally {
+                    setSaving(false);
+                }
+            };
+
+            const persistSuperItems = async (nextItems) => {
+                setSaving(true);
+                try {
+                    await fetch(SCRIPT_URL, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            action: "saveSuperItems",
+                            superItems: nextItems
+                        })
+                    });
+                    setData(prev => ({ ...prev, superItems: nextItems }));
+                } catch (err) {
+                    alert("Error al guardar la lista del Súper.");
+                } finally {
+                    setSaving(false);
+                }
+            };
+
+            const resetExpenseForm = () => {
+                setEditingId(null);
+                setAmount('');
+                setDescription('');
+                setIsInstallment(false);
+                setTotalInstallments(3);
+                setCurrentInstallment(1);
+                setIsRecurring(false);
+                setIsNextMonth(false);
+                setSendToBalance(false);
+                setDueDate('');
+                setIsDebit(false);
+                setDebitFrom('');
+                setExpenseDate(new Date().toISOString().split('T')[0]);
+            };
+
             const handleAddOrUpdateExpense = async (e) => {
                 e.preventDefault();
                 const parsedAmount = Number(amount);
@@ -249,8 +431,6 @@
 
                 setSaving(true);
                 const parsedInstallments = isInstallment ? Number(totalInstallments) : 1;
-                const nextMonthFlag = Boolean(isNextMonth);
-                const recurringFlag = Boolean(isRecurring);
 
                 const expenseData = {
                     id: editingId ? String(editingId) : String(Date.now()),
@@ -258,11 +438,15 @@
                     description: description || (parsedAmount < 0 ? `Reintegro ${activeView}` : activeView),
                     member: selectedMember || (data.members[0]?.name || 'Yo (Principal)'),
                     section: activeView,
-                    currentInstallment: editingId ? currentInstallment : (parsedInstallments > 1 ? 1 : 1),
+                    currentInstallment: editingId ? currentInstallment : 1,
                     totalInstallments: parsedInstallments > 1 ? parsedInstallments : 1,
-                    isRecurring: recurringFlag,
+                    isRecurring: Boolean(isRecurring),
                     date: expenseDate || new Date().toISOString().split('T')[0],
-                    isNextMonth: nextMonthFlag
+                    isNextMonth: Boolean(isNextMonth),
+                    sendToBalance: Boolean(sendToBalance),
+                    dueDate: dueDate.trim(),
+                    isDebit: Boolean(isDebit),
+                    debitFrom: isDebit ? debitFrom.trim() : ''
                 };
 
                 const actionType = editingId ? "editExpense" : "addExpense";
@@ -277,16 +461,7 @@
 
                     await new Promise(resolve => setTimeout(resolve, 900));
                     await fetchData();
-
-                    if (editingId) setEditingId(null);
-                    setAmount('');
-                    setDescription('');
-                    setIsInstallment(false);
-                    setTotalInstallments(3);
-                    setCurrentInstallment(1);
-                    setIsRecurring(false);
-                    setIsNextMonth(false);
-                    setExpenseDate(new Date().toISOString().split('T')[0]);
+                    resetExpenseForm();
                 } catch (err) {
                     alert("Error al guardar el movimiento.");
                 } finally {
@@ -300,7 +475,11 @@
                 setDescription(item.description);
                 setSelectedMember(item.member);
                 setExpenseDate(normalizeDateInputValue(item.date) || new Date().toISOString().split('T')[0]);
-                setIsNextMonth(isNextMonthItem(item.isNextMonth));
+                setIsNextMonth(parseBool(item.isNextMonth, false));
+                setSendToBalance(parseBool(item.sendToBalance, false));
+                setDueDate(item.dueDate || '');
+                setIsDebit(parseBool(item.isDebit, false));
+                setDebitFrom(item.debitFrom || '');
                 if (item.totalInstallments > 1) {
                     setIsInstallment(true);
                     setTotalInstallments(item.totalInstallments);
@@ -310,20 +489,8 @@
                     setTotalInstallments(3);
                     setCurrentInstallment(1);
                 }
-                setIsRecurring(isRecurringItem(item.isRecurring));
+                setIsRecurring(parseBool(item.isRecurring, false));
                 window.scrollTo({ top: 0, behavior: 'smooth' });
-            };
-
-            const handleCancelEdit = () => {
-                setEditingId(null);
-                setAmount('');
-                setDescription('');
-                setIsInstallment(false);
-                setTotalInstallments(3);
-                setCurrentInstallment(1);
-                setIsRecurring(false);
-                setIsNextMonth(false);
-                setExpenseDate(new Date().toISOString().split('T')[0]);
             };
 
             const handleDeleteExpense = async (id, desc) => {
@@ -338,7 +505,7 @@
                     });
                     await new Promise(resolve => setTimeout(resolve, 800));
                     await fetchData();
-                    if (String(editingId) === String(id)) handleCancelEdit();
+                    if (String(editingId) === String(id)) resetExpenseForm();
                 } catch (err) {
                     alert("Error al eliminar.");
                 } finally {
@@ -347,7 +514,7 @@
             };
 
             const handleStartNewMonth = async () => {
-                const msg = "¡Atención!\n\nAl arrancar un nuevo mes:\n- Los gastos y reintegros marcados para 'Próximo mes' pasarán a ser movimientos activos de este mes.\n- Las cuotas avanzarán 1 cuota (ej: 1 de 3 -> 2 de 3) y las finalizadas se borrarán.\n- Los Gastos Fijos se mantendrán.\n- Los movimientos comunes de 1 pago del mes actual se borrarán.\n\n¿Deseas continuar?";
+                const msg = "¡Atención!\n\nAl arrancar un nuevo mes:\n- Los gastos y reintegros marcados para 'Próximo mes' pasarán a ser movimientos activos de este mes.\n- Las cuotas avanzarán 1 cuota (ej: 1 de 3 -> 2 de 3) y las finalizadas se borrarán.\n- Los Gastos Fijos se mantendrán.\n- Los movimientos comunes de 1 pago del mes actual se borrarán.\n- En Balance se pondrán en $0 los montos manuales variables (manteniendo nombres, vencimientos y débitos).\n\n¿Deseas continuar?";
                 if (!window.confirm(msg)) return;
 
                 setSaving(true);
@@ -356,7 +523,7 @@
                         method: 'POST',
                         mode: 'no-cors',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ action: "newMonth" })
+                        body: JSON.stringify({ action: "newMonth", resetBalanceAmounts: true })
                     });
                     await new Promise(resolve => setTimeout(resolve, 1000));
                     alert("¡Nuevo mes iniciado con éxito!");
@@ -368,6 +535,7 @@
                 }
             };
 
+            // Ajustes handlers
             const handleSaveSalaryForm = (e) => {
                 e.preventDefault();
                 saveSettingsToCloud({
@@ -423,11 +591,10 @@
                 saveSettingsToCloud({ ...data, cards: data.cards.filter(c => c.name !== name) });
             };
 
+            // Maps y cálculos base
             const creditCardMap = useMemo(() => {
                 const map = {};
-                data.cards.forEach(c => {
-                    map[c.name] = Boolean(c.isCredit);
-                });
+                data.cards.forEach(c => { map[c.name] = Boolean(c.isCredit); });
                 return map;
             }, [data.cards]);
 
@@ -449,16 +616,14 @@
             };
 
             const getItemTotalWithTax = (item) => {
-                const amt = Number(item.amount || 0);
-                return amt + getItemTaxStamp(item);
+                return Number(item.amount || 0) + getItemTaxStamp(item);
             };
 
-            // CÁLCULOS MES ACTUAL
             const primaryMember = data.members[0]?.name || 'Yo (Principal)';
 
             const primaryExpensesTotal = useMemo(() => {
                 return data.expenses
-                    .filter(e => e.member === primaryMember && !isNextMonthItem(e.isNextMonth))
+                    .filter(e => e.member === primaryMember && !parseBool(e.isNextMonth, false))
                     .reduce((sum, e) => sum + getItemTotalWithTax(e), 0);
             }, [data.expenses, primaryMember, creditCardMap, memberTaxStampMap]);
 
@@ -466,7 +631,7 @@
 
             const nextMonthExpensesTotal = useMemo(() => {
                 return data.expenses
-                    .filter(e => isNextMonthItem(e.isNextMonth))
+                    .filter(e => parseBool(e.isNextMonth, false))
                     .reduce((sum, e) => sum + getItemTotalWithTax(e), 0);
             }, [data.expenses, creditCardMap, memberTaxStampMap]);
 
@@ -485,12 +650,12 @@
                 return data.cards.map(cardObj => {
                     const cardName = cardObj.name;
                     const currentMonthCardExpenses = data.expenses.filter(
-                        e => e.section === cardName && !isNextMonthItem(e.isNextMonth)
+                        e => e.section === cardName && !parseBool(e.isNextMonth, false)
                     );
                     const nextMonthCardExpenses = data.expenses.filter(
-                        e => e.section === cardName && isNextMonthItem(e.isNextMonth)
+                        e => e.section === cardName && parseBool(e.isNextMonth, false)
                     );
-                    
+
                     const subtotal = currentMonthCardExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
                     const taxStamp = cardObj.isCredit
                         ? currentMonthCardExpenses.reduce((sum, e) => sum + getItemTaxStamp(e), 0)
@@ -505,7 +670,7 @@
                         .forEach(e => {
                             if (!byMember[e.member]) byMember[e.member] = { current: 0, next: 0 };
                             const totalWithTax = getItemTotalWithTax(e);
-                            if (isNextMonthItem(e.isNextMonth)) {
+                            if (parseBool(e.isNextMonth, false)) {
                                 byMember[e.member].next += totalWithTax;
                             } else {
                                 byMember[e.member].current += totalWithTax;
@@ -533,14 +698,13 @@
                 return cardSummaries.reduce((acc, c) => acc + c.total, 0);
             }, [cardSummaries]);
 
-            // PROYECCIÓN PRÓXIMO MES
             const projectedNextMonthItems = useMemo(() => {
                 const list = [];
                 data.expenses.forEach(item => {
                     const curr = Number(item.currentInstallment || 1);
                     const total = Number(item.totalInstallments || 1);
 
-                    if (isNextMonthItem(item.isNextMonth)) {
+                    if (parseBool(item.isNextMonth, false)) {
                         list.push({
                             ...item,
                             projectedReason: 'Próximo Mes (Post-cierre)',
@@ -554,7 +718,7 @@
                                 projectedInstallment: `${curr + 1} de ${total}`
                             });
                         }
-                    } else if (isRecurringItem(item.isRecurring)) {
+                    } else if (parseBool(item.isRecurring, false)) {
                         list.push({
                             ...item,
                             projectedReason: 'Gasto Fijo',
@@ -597,18 +761,11 @@
 
             const nextCycleInfo = useMemo(() => {
                 const end = toLocalMidnight(nextPayDate);
-                if (!end) {
-                    return { days: 30, isCustom: false };
-                }
-
+                if (!end) return { days: 30, isCustom: false };
                 const now = new Date();
                 const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-
                 const diffDays = Math.round((end - today) / (1000 * 60 * 60 * 24));
-                return {
-                    days: diffDays > 0 ? diffDays : 1,
-                    isCustom: true
-                };
+                return { days: diffDays > 0 ? diffDays : 1, isCustom: true };
             }, [nextPayDate]);
 
             const nextMonthDailyBudget = nextCycleInfo.days > 0 ? (nextMonthRemainingSalary / nextCycleInfo.days) : nextMonthRemainingSalary;
@@ -619,7 +776,7 @@
                 data.expenses.forEach(e => {
                     if (!map[e.member]) map[e.member] = { current: 0, next: 0 };
                     const totalWithTax = getItemTotalWithTax(e);
-                    if (isNextMonthItem(e.isNextMonth)) {
+                    if (parseBool(e.isNextMonth, false)) {
                         map[e.member].next += totalWithTax;
                     } else {
                         map[e.member].current += totalWithTax;
@@ -628,21 +785,425 @@
                 return map;
             }, [data.members, data.expenses, creditCardMap, memberTaxStampMap]);
 
+            // BALANCE COMPUTADO: combina filas guardadas + 1 fila por tarjeta + integrantes secundarios + gastos marcados para Balance
+            const computedBalanceRows = useMemo(() => {
+                const saved = Array.isArray(data.balanceRows) && data.balanceRows.length > 0
+                    ? data.balanceRows
+                    : DEFAULT_BALANCE_SEED;
+
+                const savedByKey = {};
+                saved.forEach(r => {
+                    if (r.kind && r.refKey) {
+                        savedByKey[`${r.kind}::${r.refKey}`] = r;
+                    }
+                });
+
+                const result = [];
+                const seenKeys = new Set();
+
+                // 1) Filas manuales existentes o ya guardadas
+                saved.forEach(r => {
+                    if (r.kind === 'manual') {
+                        result.push({
+                            ...r,
+                            computedAmount: Number(r.amount || 0),
+                            effectiveAmount: Number(r.amount || 0),
+                            isOverridden: false,
+                            sourceBadge: 'Balance'
+                        });
+                    } else if (r.kind === 'card') {
+                        const cardObj = cardSummaries.find(c => c.name === r.refKey);
+                        const computedAmt = cardObj ? cardObj.total : 0;
+                        const hasOverride = r.amount !== null && r.amount !== undefined && r.amount !== '' && !isNaN(Number(r.amount));
+                        const effectiveAmt = hasOverride ? Number(r.amount) : computedAmt;
+                        seenKeys.add(`card::${r.refKey}`);
+                        result.push({
+                            ...r,
+                            label: r.label || r.refKey,
+                            type: 'expense',
+                            kind: 'card',
+                            refKey: r.refKey,
+                            computedAmount: computedAmt,
+                            effectiveAmount: effectiveAmt,
+                            isOverridden: hasOverride && Math.abs(Number(r.amount) - computedAmt) > 0.001,
+                            sourceBadge: cardObj?.isCredit ? 'Tarjeta Crédito' : 'Sección'
+                        });
+                    } else if (r.kind === 'member_receivable') {
+                        const memberInfo = totalsByMember[r.refKey];
+                        const computedAmt = memberInfo ? Math.max(0, memberInfo.current) : 0;
+                        const hasOverride = r.amount !== null && r.amount !== undefined && r.amount !== '' && !isNaN(Number(r.amount));
+                        const effectiveAmt = hasOverride ? Number(r.amount) : computedAmt;
+                        seenKeys.add(`member_receivable::${r.refKey}`);
+                        result.push({
+                            ...r,
+                            label: r.label || r.refKey,
+                            type: 'income',
+                            kind: 'member_receivable',
+                            refKey: r.refKey,
+                            computedAmount: computedAmt,
+                            effectiveAmount: effectiveAmt,
+                            isOverridden: hasOverride && Math.abs(Number(r.amount) - computedAmt) > 0.001,
+                            sourceBadge: 'A cobrar integrante'
+                        });
+                    }
+                });
+
+                // 2) Asegurar 1 fila por cada tarjeta/sección configurada
+                cardSummaries.forEach(c => {
+                    const key = `card::${c.name}`;
+                    if (!seenKeys.has(key)) {
+                        seenKeys.add(key);
+                        result.push({
+                            id: `bal_card_${c.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+                            label: c.name,
+                            type: 'expense',
+                            kind: 'card',
+                            refKey: c.name,
+                            amount: null,
+                            dueDate: '',
+                            isDebit: false,
+                            debitFrom: '',
+                            active: true,
+                            note: '',
+                            sortOrder: 100 + result.length,
+                            computedAmount: c.total,
+                            effectiveAmount: c.total,
+                            isOverridden: false,
+                            sourceBadge: c.isCredit ? 'Tarjeta Crédito' : 'Sección'
+                        });
+                    }
+                });
+
+                // 3) Asegurar 1 fila por cada integrante no principal (lo que le corresponde pagar)
+                data.members.slice(1).forEach(m => {
+                    const key = `member_receivable::${m.name}`;
+                    if (!seenKeys.has(key)) {
+                        seenKeys.add(key);
+                        const computedAmt = Math.max(0, totalsByMember[m.name]?.current || 0);
+                        result.push({
+                            id: `bal_mem_${m.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+                            label: m.name,
+                            type: 'income',
+                            kind: 'member_receivable',
+                            refKey: m.name,
+                            amount: null,
+                            dueDate: '',
+                            isDebit: false,
+                            debitFrom: '',
+                            active: true,
+                            note: '',
+                            sortOrder: 200 + result.length,
+                            computedAmount: computedAmt,
+                            effectiveAmount: computedAmt,
+                            isOverridden: false,
+                            sourceBadge: 'A cobrar integrante'
+                        });
+                    }
+                });
+
+                // 4) Movimientos individuales cargados en la app con "sendToBalance" activo
+                data.expenses
+                    .filter(e => parseBool(e.sendToBalance, false) && !parseBool(e.isNextMonth, false))
+                    .forEach(exp => {
+                        const rawAmt = Number(exp.amount || 0);
+                        const isIncome = rawAmt < 0;
+                        const absAmt = Math.abs(rawAmt);
+                        result.push({
+                            id: `bal_exp_${exp.id}`,
+                            label: exp.description || exp.section,
+                            type: isIncome ? 'income' : 'expense',
+                            kind: 'expense_item',
+                            refKey: exp.id,
+                            amount: absAmt,
+                            dueDate: exp.dueDate || '',
+                            isDebit: parseBool(exp.isDebit, false),
+                            debitFrom: exp.debitFrom || '',
+                            active: true,
+                            note: `${exp.section} · ${exp.member}`,
+                            sortOrder: 300 + result.length,
+                            computedAmount: absAmt,
+                            effectiveAmount: absAmt,
+                            isOverridden: false,
+                            sourceBadge: isIncome ? 'Reintegro desde app' : `Desde ${exp.section}`
+                        });
+                    });
+
+                return result;
+            }, [data.balanceRows, data.cards, data.members, data.expenses, cardSummaries, totalsByMember]);
+
+            const visibleBalanceRows = useMemo(() => {
+                let list = [...computedBalanceRows];
+
+                if (balanceFilter === 'debit') {
+                    list = list.filter(r => r.isDebit);
+                } else if (balanceFilter === 'income') {
+                    list = list.filter(r => r.type === 'income');
+                } else if (balanceFilter === 'expense') {
+                    list = list.filter(r => r.type === 'expense');
+                }
+
+                if (searchTerm.trim()) {
+                    const q = searchTerm.toLowerCase();
+                    list = list.filter(r =>
+                        r.label.toLowerCase().includes(q) ||
+                        (r.dueDate || '').toLowerCase().includes(q) ||
+                        (r.debitFrom || '').toLowerCase().includes(q) ||
+                        (r.note || '').toLowerCase().includes(q) ||
+                        (r.sourceBadge || '').toLowerCase().includes(q)
+                    );
+                }
+
+                if (sortByDue) {
+                    list.sort((a, b) => parseDueSortValue(a.dueDate) - parseDueSortValue(b.dueDate));
+                }
+
+                return list;
+            }, [computedBalanceRows, balanceFilter, searchTerm, sortByDue]);
+
+            const balanceTotals = useMemo(() => {
+                let totalIncome = 0;
+                let totalExpense = 0;
+                let totalDebit = 0;
+
+                computedBalanceRows.forEach(r => {
+                    if (!r.active) return;
+                    const amt = Number(r.effectiveAmount || 0);
+                    if (r.type === 'income') {
+                        totalIncome += amt;
+                    } else {
+                        totalExpense += amt;
+                        if (r.isDebit) totalDebit += amt;
+                    }
+                });
+
+                return {
+                    totalIncome,
+                    totalExpense,
+                    totalDebit,
+                    netBalance: totalIncome - totalExpense
+                };
+            }, [computedBalanceRows]);
+
+            const startEditBalanceRow = (row) => {
+                setEditingBalanceId(row.id);
+                setBalanceDraftAmount(row.effectiveAmount);
+                setBalanceDraftDueDate(row.dueDate || '');
+                setBalanceDraftIsDebit(Boolean(row.isDebit));
+                setBalanceDraftDebitFrom(row.debitFrom || '');
+                setBalanceDraftNote(row.note || '');
+            };
+
+            const cancelEditBalanceRow = () => {
+                setEditingBalanceId(null);
+            };
+
+            const saveBalanceRowEdit = async (row) => {
+                const numericDraft = Number(balanceDraftAmount);
+                const finalDraft = isNaN(numericDraft) ? 0 : numericDraft;
+
+                let baseList = Array.isArray(data.balanceRows) && data.balanceRows.length > 0
+                    ? [...data.balanceRows]
+                    : [...DEFAULT_BALANCE_SEED];
+
+                if (row.kind === 'expense_item') {
+                    // Actualiza el movimiento original en Gastos para reflejar vto / débito
+                    const originalExp = data.expenses.find(e => `bal_exp_${e.id}` === row.id);
+                    if (originalExp) {
+                        const signedAmt = row.type === 'income' ? -Math.abs(finalDraft) : Math.abs(finalDraft);
+                        setSaving(true);
+                        await fetch(SCRIPT_URL, {
+                            method: 'POST',
+                            mode: 'no-cors',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                action: 'editExpense',
+                                expense: {
+                                    ...originalExp,
+                                    amount: signedAmt,
+                                    dueDate: balanceDraftDueDate.trim(),
+                                    isDebit: Boolean(balanceDraftIsDebit),
+                                    debitFrom: balanceDraftIsDebit ? balanceDraftDebitFrom.trim() : ''
+                                }
+                            })
+                        });
+                        await new Promise(r => setTimeout(r, 700));
+                        await fetchData();
+                        setEditingBalanceId(null);
+                        setSaving(false);
+                        return;
+                    }
+                }
+
+                const idx = baseList.findIndex(item => item.id === row.id);
+                const updatedEntry = {
+                    id: row.id,
+                    label: row.label,
+                    type: row.type,
+                    kind: row.kind,
+                    refKey: row.refKey,
+                    amount: row.kind === 'manual'
+                        ? finalDraft
+                        : (Math.abs(finalDraft - Number(row.computedAmount || 0)) > 0.001 ? finalDraft : null),
+                    dueDate: balanceDraftDueDate.trim(),
+                    isDebit: Boolean(balanceDraftIsDebit),
+                    debitFrom: balanceDraftIsDebit ? balanceDraftDebitFrom.trim() : '',
+                    active: row.active,
+                    note: balanceDraftNote.trim(),
+                    sortOrder: row.sortOrder || (idx >= 0 ? idx + 1 : baseList.length + 1)
+                };
+
+                if (idx >= 0) {
+                    baseList[idx] = updatedEntry;
+                } else {
+                    baseList.push(updatedEntry);
+                }
+
+                await persistBalanceRows(baseList);
+                setEditingBalanceId(null);
+            };
+
+            const resetCardOrMemberOverride = async (row) => {
+                let baseList = Array.isArray(data.balanceRows) && data.balanceRows.length > 0
+                    ? [...data.balanceRows]
+                    : [...DEFAULT_BALANCE_SEED];
+
+                const idx = baseList.findIndex(item => item.id === row.id);
+                if (idx >= 0) {
+                    baseList[idx] = { ...baseList[idx], amount: null };
+                    await persistBalanceRows(baseList);
+                }
+            };
+
+            const handleToggleBalanceActive = async (row) => {
+                if (row.kind === 'expense_item') return;
+                let baseList = Array.isArray(data.balanceRows) && data.balanceRows.length > 0
+                    ? [...data.balanceRows]
+                    : [...DEFAULT_BALANCE_SEED];
+
+                const idx = baseList.findIndex(item => item.id === row.id);
+                if (idx >= 0) {
+                    baseList[idx] = { ...baseList[idx], active: !baseList[idx].active };
+                } else {
+                    baseList.push({
+                        id: row.id,
+                        label: row.label,
+                        type: row.type,
+                        kind: row.kind,
+                        refKey: row.refKey,
+                        amount: row.kind === 'manual' ? Number(row.effectiveAmount || 0) : null,
+                        dueDate: row.dueDate || '',
+                        isDebit: Boolean(row.isDebit),
+                        debitFrom: row.debitFrom || '',
+                        active: !row.active,
+                        note: row.note || '',
+                        sortOrder: row.sortOrder || baseList.length + 1
+                    });
+                }
+                await persistBalanceRows(baseList, true);
+            };
+
+            const handleAddBalanceRow = async (e) => {
+                e.preventDefault();
+                if (!newBalLabel.trim()) return;
+                let baseList = Array.isArray(data.balanceRows) && data.balanceRows.length > 0
+                    ? [...data.balanceRows]
+                    : [...DEFAULT_BALANCE_SEED];
+
+                const created = {
+                    id: `bal_${Date.now()}`,
+                    label: newBalLabel.trim(),
+                    type: newBalType,
+                    kind: 'manual',
+                    refKey: '',
+                    amount: Number(newBalAmount || 0),
+                    dueDate: newBalDueDate.trim(),
+                    isDebit: Boolean(newBalIsDebit),
+                    debitFrom: newBalIsDebit ? newBalDebitFrom.trim() : '',
+                    active: true,
+                    note: '',
+                    sortOrder: baseList.length + 1
+                };
+
+                baseList.push(created);
+                await persistBalanceRows(baseList);
+                setNewBalLabel('');
+                setNewBalAmount('');
+                setNewBalDueDate('');
+                setNewBalIsDebit(false);
+                setNewBalDebitFrom('');
+            };
+
+            const handleDeleteBalanceRow = async (row) => {
+                if (row.kind !== 'manual') return;
+                if (!window.confirm(`¿Eliminar "${row.label}" del Balance?`)) return;
+                const baseList = (data.balanceRows || []).filter(item => item.id !== row.id);
+                await persistBalanceRows(baseList);
+            };
+
+            // Súper handlers
+            const handleAddSuperItem = async (e) => {
+                e.preventDefault();
+                if (!newSuperText.trim()) return;
+                const next = [
+                    ...data.superItems,
+                    {
+                        id: `sup_${Date.now()}`,
+                        text: newSuperText.trim(),
+                        member: newSuperMember || (data.members[0]?.name || 'Yo (Principal)'),
+                        bought: false,
+                        createdAt: new Date().toLocaleDateString('es-AR')
+                    }
+                ];
+                setNewSuperText('');
+                await persistSuperItems(next);
+            };
+
+            const handleToggleSuperBought = async (id) => {
+                const next = data.superItems.map(it =>
+                    it.id === id ? { ...it, bought: !it.bought } : it
+                );
+                await persistSuperItems(next);
+            };
+
+            const handleDeleteSuperItem = async (id) => {
+                const next = data.superItems.filter(it => it.id !== id);
+                await persistSuperItems(next);
+            };
+
+            const handleClearBoughtSuper = async () => {
+                const boughtCount = data.superItems.filter(it => it.bought).length;
+                if (boughtCount === 0) return;
+                if (!window.confirm(`¿Quitar ${boughtCount} ítem(s) ya comprado(s)?`)) return;
+                const next = data.superItems.filter(it => !it.bought);
+                await persistSuperItems(next);
+            };
+
+            const visibleSuperItems = useMemo(() => {
+                return data.superItems.filter(it => {
+                    if (hideBoughtSuper && it.bought) return false;
+                    if (!searchTerm.trim()) return true;
+                    const q = searchTerm.toLowerCase();
+                    return it.text.toLowerCase().includes(q) || it.member.toLowerCase().includes(q);
+                });
+            }, [data.superItems, hideBoughtSuper, searchTerm]);
+
             const filteredExpenses = useMemo(() => {
                 let list = data.expenses;
-                if (activeView !== 'summary' && activeView !== 'settings' && activeView !== 'nextMonth') {
+                if (activeView !== 'summary' && activeView !== 'settings' && activeView !== 'nextMonth' && activeView !== 'balance' && activeView !== 'super') {
                     list = list.filter(e => e.section === activeView);
                 }
                 if (!searchTerm.trim()) return list;
                 const term = searchTerm.toLowerCase();
-                return list.filter(item => 
+                return list.filter(item =>
                     item.description.toLowerCase().includes(term) ||
                     item.member.toLowerCase().includes(term) ||
                     item.section.toLowerCase().includes(term) ||
                     String(item.amount).includes(term) ||
-                    item.date.includes(term) ||
+                    (item.date || '').includes(term) ||
+                    (item.dueDate || '').toLowerCase().includes(term) ||
+                    (item.debitFrom || '').toLowerCase().includes(term) ||
                     (item.amount < 0 && 'reintegro'.includes(term)) ||
-                    (isNextMonthItem(item.isNextMonth) && 'proximo'.includes(term))
+                    (parseBool(item.isNextMonth, false) && 'proximo'.includes(term))
                 );
             }, [data.expenses, activeView, searchTerm]);
 
@@ -676,22 +1237,24 @@
                     <header className="mb-6 flex flex-wrap justify-between items-center bg-white p-4 rounded-xl shadow-sm border border-slate-200 gap-3">
                         <div>
                             <h1 className="text-xl font-bold text-slate-900">Gestor de Gastos y Tarjetas</h1>
-                            <p className="text-xs text-slate-500">Sincronizado con Google Sheets</p>
+                            <p className="text-xs text-slate-500">
+                                Sincronizado con Google Sheets · {saving ? 'Guardando cambios...' : 'Al día'}
+                            </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                            <button 
-                                onClick={handleInstallApp} 
+                            <button
+                                onClick={handleInstallApp}
                                 className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-2 rounded-lg transition shadow-sm flex items-center gap-1"
                             >
                                 📱 Instalar App
                             </button>
-                            <button 
-                                onClick={fetchData} 
+                            <button
+                                onClick={fetchData}
                                 className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-2 rounded-lg transition"
                             >
                                 🔄 Actualizar
                             </button>
-                            <button 
+                            <button
                                 onClick={handleStartNewMonth}
                                 className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-4 py-2 rounded-lg transition shadow-sm"
                             >
@@ -701,7 +1264,7 @@
                     </header>
 
                     {/* Métrica Sueldo y Presupuesto Diario (Mes Actual) */}
-                    {activeView !== 'nextMonth' && (
+                    {activeView !== 'nextMonth' && activeView !== 'balance' && activeView !== 'super' && (
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
                             <div className="bg-emerald-600 text-white p-5 rounded-xl shadow">
                                 <span className="text-xs font-semibold uppercase tracking-wider opacity-80">Saldo Restante (Tu Sueldo)</span>
@@ -733,17 +1296,37 @@
 
                     {/* Botones de Navegación */}
                     <div className="mb-6 bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Tarjetas y Secciones</h3>
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Tarjetas, Vistas y Secciones</h3>
                         <div className="flex flex-wrap gap-2">
-                            <button 
-                                onClick={() => { setActiveView('summary'); handleCancelEdit(); setSearchTerm(''); }}
+                            <button
+                                onClick={() => { setActiveView('summary'); resetExpenseForm(); setSearchTerm(''); }}
                                 className={`px-4 py-2.5 rounded-lg font-bold text-sm transition ${activeView === 'summary' ? 'bg-indigo-600 text-white shadow' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
                             >
                                 📊 Resumen General
                             </button>
 
-                            <button 
-                                onClick={() => { setActiveView('nextMonth'); handleCancelEdit(); setSearchTerm(''); }}
+                            <button
+                                onClick={() => { setActiveView('balance'); resetExpenseForm(); setSearchTerm(''); }}
+                                className={`px-4 py-2.5 rounded-lg font-bold text-sm transition flex items-center gap-1.5 ${activeView === 'balance' ? 'bg-emerald-700 text-white shadow' : 'bg-emerald-50 text-emerald-900 border border-emerald-200 hover:bg-emerald-100'}`}
+                            >
+                                🧮 Balance
+                                <span className={`text-xs px-2 py-0.5 rounded-full font-extrabold ${activeView === 'balance' ? 'bg-emerald-800 text-white' : 'bg-emerald-200 text-emerald-950'}`}>
+                                    {formatMoney(balanceTotals.netBalance)}
+                                </span>
+                            </button>
+
+                            <button
+                                onClick={() => { setActiveView('super'); resetExpenseForm(); setSearchTerm(''); }}
+                                className={`px-4 py-2.5 rounded-lg font-bold text-sm transition flex items-center gap-1.5 ${activeView === 'super' ? 'bg-sky-700 text-white shadow' : 'bg-sky-50 text-sky-900 border border-sky-200 hover:bg-sky-100'}`}
+                            >
+                                🛒 Súper
+                                <span className={`text-xs px-2 py-0.5 rounded-full font-extrabold ${activeView === 'super' ? 'bg-sky-800 text-white' : 'bg-sky-200 text-sky-950'}`}>
+                                    {data.superItems.filter(i => !i.bought).length}
+                                </span>
+                            </button>
+
+                            <button
+                                onClick={() => { setActiveView('nextMonth'); resetExpenseForm(); setSearchTerm(''); }}
                                 className={`px-4 py-2.5 rounded-lg font-bold text-sm transition flex items-center gap-1.5 ${activeView === 'nextMonth' ? 'bg-amber-600 text-white shadow' : 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'}`}
                             >
                                 ⏭️ Ver Próx. Mes
@@ -755,9 +1338,9 @@
                             {cardSummaries.map(cardInfo => {
                                 const isSelected = activeView === cardInfo.name;
                                 return (
-                                    <button 
+                                    <button
                                         key={cardInfo.name}
-                                        onClick={() => { setActiveView(cardInfo.name); handleCancelEdit(); setSearchTerm(''); }}
+                                        onClick={() => { setActiveView(cardInfo.name); resetExpenseForm(); setSearchTerm(''); }}
                                         className={`px-3 py-2 rounded-lg font-bold text-xs md:text-sm transition flex flex-col items-start ${isSelected ? 'bg-indigo-600 text-white shadow' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
                                     >
                                         <div className="flex items-center gap-1.5">
@@ -780,14 +1363,437 @@
                                 );
                             })}
 
-                            <button 
-                                onClick={() => { setActiveView('settings'); handleCancelEdit(); setSearchTerm(''); }}
+                            <button
+                                onClick={() => { setActiveView('settings'); resetExpenseForm(); setSearchTerm(''); }}
                                 className={`px-4 py-2.5 rounded-lg font-bold text-sm transition ${activeView === 'settings' ? 'bg-slate-800 text-white shadow' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
                             >
                                 ⚙️ Ajustes / Tarjetas
                             </button>
                         </div>
                     </div>
+
+                    {/* VISTA: BALANCE / VENCIMIENTOS / DÉBITOS */}
+                    {activeView === 'balance' && (
+                        <div className="space-y-6">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                                <div className="bg-emerald-600 text-white p-4 rounded-xl shadow">
+                                    <span className="text-[11px] font-bold uppercase opacity-80">Total + (Cuentas / Cobros)</span>
+                                    <div className="text-2xl font-extrabold mt-1">{formatMoney(balanceTotals.totalIncome)}</div>
+                                </div>
+                                <div className="bg-rose-600 text-white p-4 rounded-xl shadow">
+                                    <span className="text-[11px] font-bold uppercase opacity-80">Total - (Tarjetas / Vtos)</span>
+                                    <div className="text-2xl font-extrabold mt-1">{formatMoney(balanceTotals.totalExpense)}</div>
+                                </div>
+                                <div className="bg-amber-600 text-white p-4 rounded-xl shadow">
+                                    <span className="text-[11px] font-bold uppercase opacity-80">Total Débitos Automáticos</span>
+                                    <div className="text-2xl font-extrabold mt-1">{formatMoney(balanceTotals.totalDebit)}</div>
+                                </div>
+                                <div className={`${balanceTotals.netBalance >= 0 ? 'bg-slate-900' : 'bg-red-900'} text-white p-4 rounded-xl shadow`}>
+                                    <span className="text-[11px] font-bold uppercase opacity-80">Neto Final Balance</span>
+                                    <div className="text-2xl font-extrabold mt-1">{formatMoney(balanceTotals.netBalance)}</div>
+                                </div>
+                            </div>
+
+                            {/* Filtros y orden */}
+                            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-3">
+                                <div className="flex flex-wrap gap-2 items-center justify-between">
+                                    <div className="flex flex-wrap gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setBalanceFilter('all')}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold ${balanceFilter === 'all' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700'}`}
+                                        >
+                                            Todos ({computedBalanceRows.length})
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setBalanceFilter('debit')}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold ${balanceFilter === 'debit' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-800'}`}
+                                        >
+                                            Solo Débitos
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setBalanceFilter('expense')}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold ${balanceFilter === 'expense' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-800'}`}
+                                        >
+                                            Solo Egresos (-)
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setBalanceFilter('income')}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold ${balanceFilter === 'income' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-800'}`}
+                                        >
+                                            Solo Ingresos / Cobros (+)
+                                        </button>
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setSortByDue(prev => !prev)}
+                                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${sortByDue ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-300'}`}
+                                    >
+                                        {sortByDue ? '📅 Ordenado por Vencimiento ✓' : '📅 Ordenar por Vencimiento'}
+                                    </button>
+                                </div>
+
+                                <input
+                                    type="text"
+                                    placeholder="🔍 Filtrar por concepto, vto (ej. 30/11, 10/12), débito (deb prov, deb hipo) o nota..."
+                                    value={searchTerm}
+                                    onChange={e => setSearchTerm(e.target.value)}
+                                    className="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+                                />
+                            </div>
+
+                            {/* Listado de ítems de Balance */}
+                            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                                <div className="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+                                    <div>
+                                        <h3 className="font-bold text-slate-800 text-sm">Detalle de Balance, Vencimientos y Débitos</h3>
+                                        <p className="text-xs text-slate-500">Las tarjetas muestran 1 fila con su total de app; podés ajustar el monto si el resumen difiere (ej. $200) y editar vto o débito.</p>
+                                    </div>
+                                    <span className="text-xs font-bold text-slate-600">{visibleBalanceRows.length} filas</span>
+                                </div>
+
+                                <div className="divide-y divide-slate-100">
+                                    {visibleBalanceRows.map(row => {
+                                        const isEditing = editingBalanceId === row.id;
+                                        const isIncome = row.type === 'income';
+                                        return (
+                                            <div key={row.id} className={`p-4 transition ${!row.active ? 'opacity-50 bg-slate-50' : (isEditing ? 'bg-amber-50/70' : 'hover:bg-slate-50/70')}`}>
+                                                <div className="flex flex-wrap justify-between items-start gap-3">
+                                                    <div className="flex items-start gap-3">
+                                                        {row.kind !== 'expense_item' && (
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={Boolean(row.active)}
+                                                                onChange={() => handleToggleBalanceActive(row)}
+                                                                className="mt-1 w-4 h-4 text-emerald-600 rounded cursor-pointer"
+                                                                title="Incluir o excluir del cálculo neto"
+                                                            />
+                                                        )}
+                                                        <div>
+                                                            <div className="flex flex-wrap items-center gap-2">
+                                                                <span className={`font-bold text-xs px-2 py-0.5 rounded ${isIncome ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
+                                                                    {isIncome ? '+' : '-'}
+                                                                </span>
+                                                                <span className="font-bold text-slate-900 text-sm">{row.label}</span>
+                                                                <span className="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-medium">
+                                                                    {row.sourceBadge}
+                                                                </span>
+                                                                {row.dueDate && (
+                                                                    <span className="text-[11px] bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-bold">
+                                                                        vto {row.dueDate}
+                                                                    </span>
+                                                                )}
+                                                                {row.isDebit && (
+                                                                    <span className="text-[11px] bg-amber-100 text-amber-900 px-2 py-0.5 rounded font-bold">
+                                                                        Débito{row.debitFrom ? `: ${row.debitFrom}` : ''}
+                                                                    </span>
+                                                                )}
+                                                                {row.isOverridden && (
+                                                                    <span className="text-[11px] bg-purple-100 text-purple-800 px-2 py-0.5 rounded font-bold">
+                                                                        Ajustado (App: {formatMoney(row.computedAmount)})
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            {row.note && (
+                                                                <div className="text-xs text-slate-500 mt-1">{row.note}</div>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex items-center gap-2">
+                                                        <span className={`font-extrabold text-base mr-1 ${isIncome ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                                            {isIncome ? '+' : '-'}{formatMoney(row.effectiveAmount)}
+                                                        </span>
+                                                        {row.isOverridden && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => resetCardOrMemberOverride(row)}
+                                                                className="text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-2 py-1 rounded"
+                                                                title="Volver al monto automático calculado por la app"
+                                                            >
+                                                                ↺ Auto
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => isEditing ? cancelEditBalanceRow() : startEditBalanceRow(row)}
+                                                            className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-2.5 py-1.5 rounded"
+                                                        >
+                                                            {isEditing ? 'Cerrar' : '✏️ Editar'}
+                                                        </button>
+                                                        {row.kind === 'manual' && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleDeleteBalanceRow(row)}
+                                                                className="text-xs bg-red-50 hover:bg-red-100 text-red-600 font-semibold px-2 py-1.5 rounded"
+                                                            >
+                                                                🗑️
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                {isEditing && (
+                                                    <div className="mt-3 pt-3 border-t border-amber-200 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5 items-end">
+                                                        <div>
+                                                            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                                                                Monto ($) {row.kind !== 'manual' && `(App: ${formatMoney(row.computedAmount)})`}
+                                                            </label>
+                                                            <input
+                                                                type="number"
+                                                                step="any"
+                                                                value={balanceDraftAmount}
+                                                                onChange={e => setBalanceDraftAmount(e.target.value)}
+                                                                className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white font-semibold"
+                                                            />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-[11px] font-bold text-slate-600 mb-1">Vencimiento (ej. 10/12)</label>
+                                                            <input
+                                                                type="text"
+                                                                placeholder="ej: 10/12 o 2026-12-10"
+                                                                value={balanceDraftDueDate}
+                                                                onChange={e => setBalanceDraftDueDate(e.target.value)}
+                                                                className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"
+                                                            />
+                                                        </div>
+                                                        <div className="flex items-center gap-2 pb-1.5">
+                                                            <input
+                                                                type="checkbox"
+                                                                id={`deb_${row.id}`}
+                                                                checked={balanceDraftIsDebit}
+                                                                onChange={e => setBalanceDraftIsDebit(e.target.checked)}
+                                                                className="w-4 h-4 text-amber-600 rounded"
+                                                            />
+                                                            <label htmlFor={`deb_${row.id}`} className="text-xs font-bold text-slate-700">
+                                                                ¿Es por débito?
+                                                            </label>
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-[11px] font-bold text-slate-600 mb-1">¿De dónde se debita?</label>
+                                                            <input
+                                                                type="text"
+                                                                disabled={!balanceDraftIsDebit}
+                                                                placeholder="ej: deb prov, deb hipo, CA MACRO"
+                                                                value={balanceDraftDebitFrom}
+                                                                onChange={e => setBalanceDraftDebitFrom(e.target.value)}
+                                                                className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white disabled:bg-slate-100"
+                                                            />
+                                                        </div>
+                                                        <div className="flex gap-2">
+                                                            <button
+                                                                type="button"
+                                                                disabled={saving}
+                                                                onClick={() => saveBalanceRowEdit(row)}
+                                                                className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3 rounded-lg text-xs disabled:opacity-50"
+                                                            >
+                                                                💾 Guardar
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Agregar categoría / ítem propio al Balance */}
+                            <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                                <h3 className="text-sm font-bold text-slate-800 mb-3">➕ Agregar Concepto / Cuenta / Vencimiento al Balance</h3>
+                                <form onSubmit={handleAddBalanceRow} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-3 items-end">
+                                    <div className="md:col-span-2">
+                                        <label className="block text-xs font-medium text-slate-500 mb-1">Concepto</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            placeholder="ej: Préstamo, Luz, CA Nación..."
+                                            value={newBalLabel}
+                                            onChange={e => setNewBalLabel(e.target.value)}
+                                            className="w-full border border-slate-300 rounded-lg p-2 text-sm"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-500 mb-1">Signo</label>
+                                        <select
+                                            value={newBalType}
+                                            onChange={e => setNewBalType(e.target.value)}
+                                            className="w-full border border-slate-300 rounded-lg p-2 text-sm bg-white"
+                                        >
+                                            <option value="expense">- Egreso / Pago</option>
+                                            <option value="income">+ Ingreso / Saldo / Cobro</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-500 mb-1">Monto ($)</label>
+                                        <input
+                                            type="number"
+                                            step="any"
+                                            placeholder="0"
+                                            value={newBalAmount}
+                                            onChange={e => setNewBalAmount(e.target.value)}
+                                            className="w-full border border-slate-300 rounded-lg p-2 text-sm"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-500 mb-1">Vencimiento</label>
+                                        <input
+                                            type="text"
+                                            placeholder="ej: 15/12"
+                                            value={newBalDueDate}
+                                            onChange={e => setNewBalDueDate(e.target.value)}
+                                            className="w-full border border-slate-300 rounded-lg p-2 text-sm"
+                                        />
+                                    </div>
+                                    <div>
+                                        <button
+                                            type="submit"
+                                            disabled={saving}
+                                            className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2 px-3 rounded-lg text-sm disabled:opacity-50"
+                                        >
+                                            + Agregar
+                                        </button>
+                                    </div>
+
+                                    <div className="sm:col-span-2 flex items-center gap-2 pt-1">
+                                        <input
+                                            type="checkbox"
+                                            id="newBalIsDebit"
+                                            checked={newBalIsDebit}
+                                            onChange={e => setNewBalIsDebit(e.target.checked)}
+                                            className="w-4 h-4 text-amber-600 rounded"
+                                        />
+                                        <label htmlFor="newBalIsDebit" className="text-xs font-bold text-slate-700">¿Es por débito?</label>
+                                    </div>
+                                    <div className="sm:col-span-4">
+                                        <input
+                                            type="text"
+                                            disabled={!newBalIsDebit}
+                                            placeholder="¿De dónde se debita? (ej: deb prov, deb hipo, CA MACRO)"
+                                            value={newBalDebitFrom}
+                                            onChange={e => setNewBalDebitFrom(e.target.value)}
+                                            className="w-full border border-slate-300 rounded-lg p-2 text-xs disabled:bg-slate-100"
+                                        />
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* VISTA: SÚPER / ANOTACIONES */}
+                    {activeView === 'super' && (
+                        <div className="space-y-6">
+                            <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                                <h3 className="text-sm font-bold text-sky-900 mb-3">🛒 Anotar para el Súper / Compras</h3>
+                                <form onSubmit={handleAddSuperItem} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                                    <div className="sm:col-span-7">
+                                        <label className="block text-xs font-medium text-slate-500 mb-1">Producto o anotación</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            placeholder="ej: Leche, papel higiénico, detergente..."
+                                            value={newSuperText}
+                                            onChange={e => setNewSuperText(e.target.value)}
+                                            className="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-sky-500"
+                                        />
+                                    </div>
+                                    <div className="sm:col-span-3">
+                                        <label className="block text-xs font-medium text-slate-500 mb-1">Anotó</label>
+                                        <select
+                                            value={newSuperMember}
+                                            onChange={e => setNewSuperMember(e.target.value)}
+                                            className="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white"
+                                        >
+                                            {data.members.map(m => <option key={m.name} value={m.name}>{m.name}</option>)}
+                                        </select>
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                        <button
+                                            type="submit"
+                                            disabled={saving}
+                                            className="w-full bg-sky-700 hover:bg-sky-800 text-white font-bold py-2.5 px-3 rounded-lg text-sm disabled:opacity-50"
+                                        >
+                                            + Anotar
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap gap-3 justify-between items-center">
+                                <input
+                                    type="text"
+                                    placeholder="🔍 Buscar en lista del súper..."
+                                    value={searchTerm}
+                                    onChange={e => setSearchTerm(e.target.value)}
+                                    className="flex-1 min-w-[220px] border border-slate-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-sky-500"
+                                />
+                                <div className="flex flex-wrap gap-2 items-center">
+                                    <button
+                                        type="button"
+                                        onClick={() => setHideBoughtSuper(prev => !prev)}
+                                        className={`px-3 py-2 rounded-lg text-xs font-bold border ${hideBoughtSuper ? 'bg-sky-100 text-sky-900 border-sky-300' : 'bg-slate-100 text-slate-700 border-slate-200'}`}
+                                    >
+                                        {hideBoughtSuper ? 'Ocultando comprados' : 'Mostrando todos'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={handleClearBoughtSuper}
+                                        className="px-3 py-2 rounded-lg text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700"
+                                    >
+                                        🧹 Limpiar comprados ({data.superItems.filter(i => i.bought).length})
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                                <div className="p-4 bg-sky-50 border-b border-sky-200 flex justify-between items-center">
+                                    <h3 className="font-bold text-sky-950 text-sm">Lista Compartida del Súper</h3>
+                                    <span className="text-xs font-semibold text-sky-800">
+                                        Pendientes: {data.superItems.filter(i => !i.bought).length} / Total: {data.superItems.length}
+                                    </span>
+                                </div>
+
+                                {visibleSuperItems.length === 0 ? (
+                                    <div className="p-8 text-center text-slate-400 text-sm">No hay ítems para mostrar.</div>
+                                ) : (
+                                    <div className="divide-y divide-slate-100">
+                                        {visibleSuperItems.map(item => (
+                                            <div key={item.id} className={`p-4 flex justify-between items-center gap-3 ${item.bought ? 'bg-slate-50/80' : 'hover:bg-slate-50'}`}>
+                                                <div className="flex items-center gap-3">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={Boolean(item.bought)}
+                                                        onChange={() => handleToggleSuperBought(item.id)}
+                                                        className="w-4 h-4 text-sky-600 rounded cursor-pointer"
+                                                    />
+                                                    <div>
+                                                        <div className={`text-sm font-semibold ${item.bought ? 'line-through text-slate-400' : 'text-slate-800'}`}>
+                                                            {item.text}
+                                                        </div>
+                                                        <div className="flex gap-2 mt-0.5 items-center">
+                                                            <span className="text-[11px] bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-medium">{item.member}</span>
+                                                            {item.createdAt && <span className="text-[11px] text-slate-400">{item.createdAt}</span>}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDeleteSuperItem(item.id)}
+                                                    className="text-xs bg-red-50 hover:bg-red-100 text-red-600 font-semibold px-2.5 py-1.5 rounded"
+                                                >
+                                                    🗑️
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
 
                     {/* VISTA: VER PRÓXIMO MES */}
                     {activeView === 'nextMonth' && (
@@ -807,9 +1813,9 @@
                                     <div className="mt-2 flex flex-col gap-1 text-xs">
                                         <div className="flex items-center justify-between gap-1">
                                             <label htmlFor="nextPayDateInput" className="opacity-85 text-[11px] cursor-pointer">Próx. cobro:</label>
-                                            <input 
+                                            <input
                                                 id="nextPayDateInput"
-                                                type="date" 
+                                                type="date"
                                                 value={nextPayDate}
                                                 onChange={e => setNextPayDate(e.target.value)}
                                                 className="bg-indigo-900 text-white font-semibold px-1.5 py-0.5 rounded border border-indigo-400 text-[11px] outline-none"
@@ -852,9 +1858,9 @@
                             </div>
 
                             <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-                                <input 
-                                    type="text" 
-                                    placeholder="🔍 Filtrar movimientos del próximo mes (post-cierre, reintegro, cuota, fijo, detalle, monto)..." 
+                                <input
+                                    type="text"
+                                    placeholder="🔍 Filtrar movimientos del próximo mes (post-cierre, reintegro, cuota, fijo, detalle, monto)..."
                                     value={searchTerm}
                                     onChange={e => setSearchTerm(e.target.value)}
                                     className="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-amber-500"
@@ -905,9 +1911,9 @@
                         <div className="space-y-6">
                             <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
                                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">🔍 Buscar en todos los movimientos</label>
-                                <input 
-                                    type="text" 
-                                    placeholder="Buscar por detalle, tarjeta, integrante, reintegro, monto o fecha..." 
+                                <input
+                                    type="text"
+                                    placeholder="Buscar por detalle, tarjeta, integrante, reintegro, monto o fecha..."
                                     value={searchTerm}
                                     onChange={e => setSearchTerm(e.target.value)}
                                     className="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
@@ -936,7 +1942,12 @@
                                                                 <span className="text-[11px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-bold">{item.section}</span>
                                                                 <span className="text-[11px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded font-medium">{item.member}</span>
                                                                 <span className="text-[11px] text-slate-400">{item.date}</span>
-                                                                {isNextMonthItem(item.isNextMonth) && (
+                                                                {parseBool(item.sendToBalance, false) && (
+                                                                    <span className="text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded">
+                                                                        En Balance{item.dueDate ? ` · vto ${item.dueDate}` : ''}{item.isDebit ? ` · Déb${item.debitFrom ? ` ${item.debitFrom}` : ''}` : ''}
+                                                                    </span>
+                                                                )}
+                                                                {parseBool(item.isNextMonth, false) && (
                                                                     <span className="text-[11px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded">
                                                                         Próximo Mes (Post-cierre)
                                                                     </span>
@@ -1024,7 +2035,7 @@
                     )}
 
                     {/* VISTA: SECCIÓN ESPECÍFICA */}
-                    {activeView !== 'summary' && activeView !== 'settings' && activeView !== 'nextMonth' && (
+                    {activeView !== 'summary' && activeView !== 'settings' && activeView !== 'nextMonth' && activeView !== 'balance' && activeView !== 'super' && (
                         <div className="space-y-6">
                             {activeCardSummary && (
                                 <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
@@ -1035,7 +2046,7 @@
                                         </span>
                                     </div>
                                     <p className="text-xs text-slate-500 mb-4">
-                                        {activeCardSummary.isCredit 
+                                        {activeCardSummary.isCredit
                                             ? 'Aplica 1,2% de sello sobre consumos positivos solo en integrantes con sello habilitado.'
                                             : 'Total neto por integrante en este mes y próximo cierre.'}
                                     </p>
@@ -1081,7 +2092,7 @@
                                         {editingId ? `✏️ Editando movimiento en: ` : `➕ Cargar Movimiento en: `} <span className="underline">{activeView}</span>
                                     </h3>
                                     {editingId && (
-                                        <button onClick={handleCancelEdit} className="text-xs bg-slate-200 hover:bg-slate-300 px-2.5 py-1 rounded font-semibold text-slate-700">
+                                        <button onClick={resetExpenseForm} className="text-xs bg-slate-200 hover:bg-slate-300 px-2.5 py-1 rounded font-semibold text-slate-700">
                                             Cancelar Edición
                                         </button>
                                     )}
@@ -1089,12 +2100,12 @@
                                 <form onSubmit={handleAddOrUpdateExpense} className="grid grid-cols-1 md:grid-cols-3 gap-3">
                                     <div>
                                         <label className="block text-xs font-medium text-slate-500 mb-1">Monto ($) <span className="text-emerald-600 font-semibold">(negativo = reintegro)</span></label>
-                                        <input 
-                                            type="number" 
+                                        <input
+                                            type="number"
                                             step="any"
-                                            required 
+                                            required
                                             placeholder="ej: 15000 o -5000"
-                                            value={amount} 
+                                            value={amount}
                                             onChange={e => setAmount(e.target.value)}
                                             className={`w-full border rounded-lg p-2 text-sm outline-none focus:ring-2 ${Number(amount) < 0 ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900 font-semibold focus:ring-emerald-500' : 'border-slate-300 focus:ring-indigo-500'}`}
                                         />
@@ -1102,8 +2113,8 @@
 
                                     <div>
                                         <label className="block text-xs font-medium text-slate-500 mb-1">¿Quién hizo la compra / reintegro?</label>
-                                        <select 
-                                            value={selectedMember} 
+                                        <select
+                                            value={selectedMember}
                                             onChange={e => setSelectedMember(e.target.value)}
                                             className="w-full border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
                                         >
@@ -1113,20 +2124,20 @@
 
                                     <div>
                                         <label className="block text-xs font-medium text-slate-500 mb-1">Fecha del Movimiento</label>
-                                        <input 
-                                            type="date" 
-                                            value={expenseDate} 
+                                        <input
+                                            type="date"
+                                            value={expenseDate}
                                             onChange={e => setExpenseDate(e.target.value)}
                                             className="w-full border border-slate-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
                                         />
                                     </div>
 
                                     <div className="md:col-span-2">
-                                        <label className="block text-xs font-medium text-slate-500 mb-1">Detalle / Comercio</label>
-                                        <input 
-                                            type="text" 
-                                            placeholder="ej: Supermercado Coto / Reintegro Promo Banco"
-                                            value={description} 
+                                        <label className="block text-xs font-medium text-slate-500 mb-1">Detalle / Comercio / Concepto</label>
+                                        <input
+                                            type="text"
+                                            placeholder="ej: LUZ, GAS, Préstamo, Supermercado..."
+                                            value={description}
                                             onChange={e => setDescription(e.target.value)}
                                             className="w-full border border-slate-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
                                         />
@@ -1134,8 +2145,8 @@
 
                                     <div className="flex flex-col justify-end">
                                         <div className="flex items-center gap-3 mb-2">
-                                            <input 
-                                                type="checkbox" 
+                                            <input
+                                                type="checkbox"
                                                 id="isInstallment"
                                                 checked={isInstallment}
                                                 onChange={e => setIsInstallment(e.target.checked)}
@@ -1146,9 +2157,9 @@
                                             </label>
                                         </div>
                                         {isInstallment && (
-                                            <input 
-                                                type="number" 
-                                                min="2" 
+                                            <input
+                                                type="number"
+                                                min="2"
                                                 max="60"
                                                 value={totalInstallments}
                                                 onChange={e => setTotalInstallments(e.target.value)}
@@ -1158,10 +2169,65 @@
                                         )}
                                     </div>
 
+                                    {/* Opciones de Balance / Vto / Débito */}
+                                    <div className="md:col-span-3 bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-3">
+                                        <div className="flex flex-wrap gap-4 items-center justify-between">
+                                            <div className="flex items-center gap-2">
+                                                <input
+                                                    type="checkbox"
+                                                    id="sendToBalance"
+                                                    checked={sendToBalance}
+                                                    onChange={e => setSendToBalance(e.target.checked)}
+                                                    className="w-4 h-4 text-emerald-700 rounded"
+                                                />
+                                                <label htmlFor="sendToBalance" className="text-xs font-bold text-emerald-950">
+                                                    Reflejar este movimiento en 🧮 Balance (ideal para Luz, Gas, Préstamo, Diezmo, etc.)
+                                                </label>
+                                            </div>
+
+                                            <div className="flex items-center gap-2">
+                                                <input
+                                                    type="checkbox"
+                                                    id="isDebit"
+                                                    checked={isDebit}
+                                                    onChange={e => setIsDebit(e.target.checked)}
+                                                    className="w-4 h-4 text-amber-600 rounded"
+                                                />
+                                                <label htmlFor="isDebit" className="text-xs font-bold text-slate-800">
+                                                    ¿Es por débito?
+                                                </label>
+                                            </div>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <div>
+                                                <label className="block text-[11px] font-bold text-slate-600 mb-1">Fecha de Vto (para Balance)</label>
+                                                <input
+                                                    type="text"
+                                                    placeholder="ej: 10/12 o 2026-12-10"
+                                                    value={dueDate}
+                                                    onChange={e => setDueDate(e.target.value)}
+                                                    className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white outline-none focus:ring-2 focus:ring-emerald-500"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-[11px] font-bold text-slate-600 mb-1">¿De dónde se debita?</label>
+                                                <input
+                                                    type="text"
+                                                    disabled={!isDebit}
+                                                    placeholder="ej: deb prov, deb hipo, CA MACRO"
+                                                    value={debitFrom}
+                                                    onChange={e => setDebitFrom(e.target.value)}
+                                                    className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white disabled:bg-slate-100 outline-none focus:ring-2 focus:ring-emerald-500"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+
                                     <div className="md:col-span-3 flex flex-wrap gap-5 pt-1 items-center">
                                         <div className="flex items-center gap-2 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200">
-                                            <input 
-                                                type="checkbox" 
+                                            <input
+                                                type="checkbox"
                                                 id="isNextMonth"
                                                 checked={isNextMonth}
                                                 onChange={e => setIsNextMonth(e.target.checked)}
@@ -1174,8 +2240,8 @@
 
                                         {!isInstallment && (
                                             <div className="flex items-center gap-2">
-                                                <input 
-                                                    type="checkbox" 
+                                                <input
+                                                    type="checkbox"
                                                     id="isRecurring"
                                                     checked={isRecurring}
                                                     onChange={e => setIsRecurring(e.target.checked)}
@@ -1189,8 +2255,8 @@
                                     </div>
 
                                     <div className="md:col-span-3 mt-2">
-                                        <button 
-                                            type="submit" 
+                                        <button
+                                            type="submit"
                                             disabled={saving}
                                             className={`w-full text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition shadow-sm disabled:opacity-50 ${editingId ? 'bg-amber-600 hover:bg-amber-700' : (Number(amount) < 0 ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-indigo-600 hover:bg-indigo-700')}`}
                                         >
@@ -1201,9 +2267,9 @@
                             </div>
 
                             <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-                                <input 
-                                    type="text" 
-                                    placeholder={`🔍 Filtrar movimientos en ${activeView}...`} 
+                                <input
+                                    type="text"
+                                    placeholder={`🔍 Filtrar movimientos en ${activeView}...`}
                                     value={searchTerm}
                                     onChange={e => setSearchTerm(e.target.value)}
                                     className="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
@@ -1235,7 +2301,12 @@
                                                             )}
                                                             <span className="text-[11px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded font-medium">{item.member}</span>
                                                             <span className="text-[11px] text-slate-400">{item.date}</span>
-                                                            {isNextMonthItem(item.isNextMonth) && (
+                                                            {parseBool(item.sendToBalance, false) && (
+                                                                <span className="text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded">
+                                                                    Balance{item.dueDate ? ` · vto ${item.dueDate}` : ''}{item.isDebit ? ` · Déb${item.debitFrom ? ` ${item.debitFrom}` : ''}` : ''}
+                                                                </span>
+                                                            )}
+                                                            {parseBool(item.isNextMonth, false) && (
                                                                 <span className="text-[11px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded">
                                                                     Próximo Mes (Post-cierre)
                                                                 </span>
@@ -1245,7 +2316,7 @@
                                                                     Cuota {item.currentInstallment} de {item.totalInstallments}
                                                                 </span>
                                                             )}
-                                                            {isRecurringItem(item.isRecurring) && (
+                                                            {parseBool(item.isRecurring, false) && (
                                                                 <span className="text-[11px] bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded">
                                                                     Fijo / Recurrente
                                                                 </span>
@@ -1254,13 +2325,13 @@
                                                     </div>
                                                     <div className="flex items-center gap-2">
                                                         <span className={`font-bold text-base mr-2 ${isRefund ? 'text-emerald-700' : 'text-slate-900'}`}>{formatMoney(item.amount)}</span>
-                                                        <button 
+                                                        <button
                                                             onClick={() => handleStartEdit(item)}
                                                             className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-2.5 py-1.5 rounded transition flex items-center gap-1"
                                                         >
                                                             ✏️ Editar
                                                         </button>
-                                                        <button 
+                                                        <button
                                                             onClick={() => handleDeleteExpense(item.id, item.description)}
                                                             className="text-xs bg-red-50 hover:bg-red-100 text-red-600 font-semibold px-2.5 py-1.5 rounded transition flex items-center gap-1"
                                                         >
@@ -1284,25 +2355,25 @@
                                 <form onSubmit={handleSaveSalaryForm} className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                     <div>
                                         <label className="block text-xs font-medium text-slate-500 mb-1">Monto de Sueldo ($)</label>
-                                        <input 
-                                            type="number" 
-                                            value={newSalary} 
+                                        <input
+                                            type="number"
+                                            value={newSalary}
                                             onChange={e => setNewSalary(e.target.value)}
                                             className="w-full border border-slate-300 rounded-lg p-2 text-sm outline-none"
                                         />
                                     </div>
                                     <div>
                                         <label className="block text-xs font-medium text-slate-500 mb-1">Próxima Fecha de Cobro</label>
-                                        <input 
-                                            type="date" 
-                                            value={newPayDate} 
+                                        <input
+                                            type="date"
+                                            value={newPayDate}
                                             onChange={e => setNewPayDate(e.target.value)}
                                             className="w-full border border-slate-300 rounded-lg p-2 text-sm outline-none"
                                         />
                                     </div>
                                     <div className="flex items-end">
-                                        <button 
-                                            type="submit" 
+                                        <button
+                                            type="submit"
                                             disabled={saving}
                                             className="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-2 px-4 rounded-lg text-sm disabled:opacity-50"
                                         >
@@ -1315,7 +2386,7 @@
                             {/* Tarjetas / Secciones */}
                             <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
                                 <h3 className="font-bold text-slate-800 mb-2">💳 Gestionar Secciones y Tarjetas</h3>
-                                <p className="text-xs text-slate-500 mb-4">Podés agregar tarjetas o crear secciones como "Impuestos", "Otros", etc.</p>
+                                <p className="text-xs text-slate-500 mb-4">Cada tarjeta o sección aparece como 1 fila en Balance tomando su total calculado (con sello si aplica).</p>
                                 <div className="space-y-2 mb-4">
                                     {data.cards.map(c => (
                                         <div key={c.name} className="flex justify-between items-center p-3 bg-slate-50 rounded-lg border border-slate-100 text-sm">
@@ -1332,9 +2403,9 @@
                                 <form onSubmit={handleAddCard} className="flex flex-wrap gap-2 items-end pt-2 border-t border-slate-100">
                                     <div className="flex-1 min-w-[200px]">
                                         <label className="block text-xs font-medium text-slate-500 mb-1">Nombre (Tarjeta, Impuestos, etc.)</label>
-                                        <input 
-                                            type="text" 
-                                            placeholder="ej: Impuestos, Otros, Visa"
+                                        <input
+                                            type="text"
+                                            placeholder="ej: VISA HIPO, Impuestos, Otros"
                                             value={newCardName}
                                             onChange={e => setNewCardName(e.target.value)}
                                             className="w-full border border-slate-300 rounded-lg p-2 text-sm outline-none"
@@ -1342,7 +2413,7 @@
                                     </div>
                                     <div>
                                         <label className="block text-xs font-medium text-slate-500 mb-1">¿Lleva Imp. Sello (1,2%)?</label>
-                                        <select 
+                                        <select
                                             value={newCardIsCredit}
                                             onChange={e => setNewCardIsCredit(e.target.value === 'true')}
                                             className="border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none"
@@ -1358,7 +2429,7 @@
                             {/* Integrantes */}
                             <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
                                 <h3 className="font-bold text-slate-800 mb-2">👥 Integrantes</h3>
-                                <p className="text-xs text-slate-500 mb-4">Definí qué integrantes pagan el 1,2% de impuesto de sellos en consumos positivos de tarjetas de crédito.</p>
+                                <p className="text-xs text-slate-500 mb-4">Definí qué integrantes pagan el 1,2% de sello en consumos positivos de tarjetas de crédito.</p>
                                 <div className="space-y-2 mb-4">
                                     {data.members.map((m, idx) => (
                                         <div key={m.name} className="flex flex-wrap justify-between items-center p-3 bg-slate-50 rounded-lg border border-slate-100 text-sm gap-2">
@@ -1380,8 +2451,8 @@
                                 <form onSubmit={handleAddMember} className="flex flex-wrap gap-2 items-end pt-2 border-t border-slate-100">
                                     <div className="flex-1 min-w-[200px]">
                                         <label className="block text-xs font-medium text-slate-500 mb-1">Nombre del integrante</label>
-                                        <input 
-                                            type="text" 
+                                        <input
+                                            type="text"
                                             placeholder="Nombre del integrante"
                                             value={newMemberName}
                                             onChange={e => setNewMemberName(e.target.value)}
@@ -1390,7 +2461,7 @@
                                     </div>
                                     <div>
                                         <label className="block text-xs font-medium text-slate-500 mb-1">¿Lleva Imp. Sello (1,2%)?</label>
-                                        <select 
+                                        <select
                                             value={newMemberTaxStamp}
                                             onChange={e => setNewMemberTaxStamp(e.target.value === 'true')}
                                             className="border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none"
