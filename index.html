@@ -111,21 +111,6 @@
             { id: 'bal_igle', label: 'Igle', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 37 }
         ];
 
-        const normalizeMembers = (rawMembers) => {
-            if (!Array.isArray(rawMembers) || rawMembers.length === 0) {
-                return DEFAULT_STATE.members;
-            }
-            return rawMembers.map((m, idx) => {
-                if (typeof m === 'string') {
-                    return { name: m, hasTaxStamp: true };
-                }
-                return {
-                    name: String(m.name || `Integrante ${idx + 1}`),
-                    hasTaxStamp: m.hasTaxStamp !== undefined ? Boolean(m.hasTaxStamp) : true
-                };
-            });
-        };
-
         const parseBool = (val, fallback = false) => {
             if (typeof val === 'boolean') return val;
             if (typeof val === 'string') {
@@ -135,6 +120,38 @@
             }
             if (val === undefined || val === null || val === '') return fallback;
             return Boolean(val);
+        };
+
+        const normalizeMembers = (rawMembers, expenses = [], superItems = []) => {
+            const baseList = Array.isArray(rawMembers) && rawMembers.length > 0
+                ? rawMembers.map((m, idx) => {
+                    if (typeof m === 'string') {
+                        return { name: m.trim(), hasTaxStamp: true };
+                    }
+                    return {
+                        name: String(m.name || `Integrante ${idx + 1}`).trim(),
+                        hasTaxStamp: m.hasTaxStamp !== undefined ? Boolean(m.hasTaxStamp) : true
+                    };
+                }).filter(m => m.name)
+                : [...DEFAULT_STATE.members];
+
+            const seen = new Set(baseList.map(m => m.name.toLowerCase()));
+            const extra = [];
+
+            const addIfMissing = (rawName) => {
+                const clean = String(rawName || '').trim();
+                if (!clean) return;
+                const key = clean.toLowerCase();
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    extra.push({ name: clean, hasTaxStamp: true });
+                }
+            };
+
+            expenses.forEach(exp => addIfMissing(exp.member));
+            superItems.forEach(it => addIfMissing(it.member));
+
+            return [...baseList, ...extra];
         };
 
         const toLocalMidnight = (dateInput) => {
@@ -279,10 +296,19 @@
                             debitFrom: exp.debitFrom ? String(exp.debitFrom) : ''
                         }));
 
-                        const cleanPayDate = normalizeDateInputValue(json.payDate);
-                        const normalizedMembers = normalizeMembers(json.members);
+                        const loadedSuper = Array.isArray(json.superItems)
+                            ? json.superItems.map((it, i) => ({
+                                id: String(it.id || `sup_${i}`),
+                                text: String(it.text || ''),
+                                member: String(it.member || '').trim(),
+                                bought: parseBool(it.bought, false),
+                                createdAt: String(it.createdAt || '')
+                            }))
+                            : [];
 
-                        // Combinar tarjetas configuradas + cualquier sección que ya exista en Gastos
+                        const cleanPayDate = normalizeDateInputValue(json.payDate);
+                        const normalizedMembers = normalizeMembers(json.members, normalizedExpenses, loadedSuper);
+
                         const configuredCards = Array.isArray(json.cards) && json.cards.length > 0
                             ? json.cards.map(c => ({
                                 name: String(c.name || '').trim(),
@@ -323,15 +349,11 @@
                             }))
                             : DEFAULT_BALANCE_SEED;
 
-                        const loadedSuper = Array.isArray(json.superItems)
-                            ? json.superItems.map((it, i) => ({
-                                id: String(it.id || `sup_${i}`),
-                                text: String(it.text || ''),
-                                member: String(it.member || normalizedMembers[0]?.name || ''),
-                                bought: parseBool(it.bought, false),
-                                createdAt: String(it.createdAt || '')
-                            }))
-                            : [];
+                        const fallbackMemberName = normalizedMembers[0]?.name || 'Yo (Principal)';
+                        const finalizedSuper = loadedSuper.map(it => ({
+                            ...it,
+                            member: it.member || fallbackMemberName
+                        }));
 
                         setData(prev => ({
                             ...prev,
@@ -341,7 +363,7 @@
                             cards: normalizedCards,
                             expenses: normalizedExpenses,
                             balanceRows: loadedBalance,
-                            superItems: loadedSuper
+                            superItems: finalizedSuper
                         }));
 
                         if (normalizedMembers.length > 0) {
@@ -568,7 +590,7 @@
             const handleAddMember = (e) => {
                 e.preventDefault();
                 const cleanName = newMemberName.trim();
-                if (!cleanName || data.members.some(m => m.name === cleanName)) return;
+                if (!cleanName || data.members.some(m => m.name.toLowerCase() === cleanName.toLowerCase())) return;
                 saveSettingsToCloud({
                     ...data,
                     members: [...data.members, { name: cleanName, hasTaxStamp: Boolean(newMemberTaxStamp) }]
@@ -688,12 +710,13 @@
                     data.expenses
                         .filter(e => e.section === cardName)
                         .forEach(e => {
-                            if (!byMember[e.member]) byMember[e.member] = { current: 0, next: 0 };
+                            const mName = e.member || primaryMember;
+                            if (!byMember[mName]) byMember[mName] = { current: 0, next: 0 };
                             const totalWithTax = getItemTotalWithTax(e);
                             if (parseBool(e.isNextMonth, false)) {
-                                byMember[e.member].next += totalWithTax;
+                                byMember[mName].next += totalWithTax;
                             } else {
-                                byMember[e.member].current += totalWithTax;
+                                byMember[mName].current += totalWithTax;
                             }
                         });
 
@@ -708,7 +731,7 @@
                         count: currentMonthCardExpenses.length
                     };
                 });
-            }, [data.cards, data.expenses, data.members, creditCardMap, memberTaxStampMap]);
+            }, [data.cards, data.expenses, data.members, primaryMember, creditCardMap, memberTaxStampMap]);
 
             const activeCardSummary = useMemo(() => {
                 return cardSummaries.find(c => c.name === activeView) || null;
@@ -794,16 +817,30 @@
                 const map = {};
                 data.members.forEach(m => map[m.name] = { current: 0, next: 0 });
                 data.expenses.forEach(e => {
-                    if (!map[e.member]) map[e.member] = { current: 0, next: 0 };
+                    const mName = e.member || primaryMember;
+                    if (!map[mName]) map[mName] = { current: 0, next: 0 };
                     const totalWithTax = getItemTotalWithTax(e);
                     if (parseBool(e.isNextMonth, false)) {
-                        map[e.member].next += totalWithTax;
+                        map[mName].next += totalWithTax;
                     } else {
-                        map[e.member].current += totalWithTax;
+                        map[mName].current += totalWithTax;
                     }
                 });
                 return map;
-            }, [data.members, data.expenses, creditCardMap, memberTaxStampMap]);
+            }, [data.members, data.expenses, primaryMember, creditCardMap, memberTaxStampMap]);
+
+            // Suma por sección de los movimientos del mes actual que se replican en Balance
+            const replicatedOffsetBySection = useMemo(() => {
+                const map = {};
+                data.expenses
+                    .filter(e => parseBool(e.sendToBalance, false) && !parseBool(e.isNextMonth, false))
+                    .forEach(exp => {
+                        const sec = String(exp.section || '').trim();
+                        if (!sec) return;
+                        map[sec] = (map[sec] || 0) + Number(exp.amount || 0);
+                    });
+                return map;
+            }, [data.expenses]);
 
             const computedBalanceRows = useMemo(() => {
                 const saved = Array.isArray(data.balanceRows) && data.balanceRows.length > 0
@@ -824,7 +861,9 @@
                         });
                     } else if (r.kind === 'card') {
                         const cardObj = cardSummaries.find(c => c.name === r.refKey);
-                        const computedAmt = cardObj ? cardObj.total : 0;
+                        const rawCardTotal = cardObj ? cardObj.total : 0;
+                        const replicatedOffset = replicatedOffsetBySection[r.refKey] || 0;
+                        const computedAmt = Math.max(0, rawCardTotal - replicatedOffset);
                         const hasOverride = r.amount !== null && r.amount !== undefined && r.amount !== '' && !isNaN(Number(r.amount));
                         const effectiveAmt = hasOverride ? Number(r.amount) : computedAmt;
                         seenKeys.add(`card::${r.refKey}`);
@@ -837,6 +876,7 @@
                             computedAmount: computedAmt,
                             effectiveAmount: effectiveAmt,
                             isOverridden: hasOverride && Math.abs(Number(r.amount) - computedAmt) > 0.001,
+                            hasReplicatedDeduction: replicatedOffset > 0,
                             sourceBadge: cardObj?.isCredit ? 'Tarjeta Crédito' : 'Sección'
                         });
                     } else if (r.kind === 'member_receivable') {
@@ -863,6 +903,8 @@
                     const key = `card::${c.name}`;
                     if (!seenKeys.has(key)) {
                         seenKeys.add(key);
+                        const replicatedOffset = replicatedOffsetBySection[c.name] || 0;
+                        const computedAmt = Math.max(0, c.total - replicatedOffset);
                         result.push({
                             id: `bal_card_${c.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
                             label: c.name,
@@ -876,9 +918,10 @@
                             active: true,
                             note: '',
                             sortOrder: 100 + result.length,
-                            computedAmount: c.total,
-                            effectiveAmount: c.total,
+                            computedAmount: computedAmt,
+                            effectiveAmount: computedAmt,
                             isOverridden: false,
+                            hasReplicatedDeduction: replicatedOffset > 0,
                             sourceBadge: c.isCredit ? 'Tarjeta Crédito' : 'Sección'
                         });
                     }
@@ -937,7 +980,7 @@
                     });
 
                 return result;
-            }, [data.balanceRows, data.cards, data.members, data.expenses, cardSummaries, totalsByMember]);
+            }, [data.balanceRows, data.cards, data.members, data.expenses, cardSummaries, totalsByMember, replicatedOffsetBySection]);
 
             const visibleBalanceRows = useMemo(() => {
                 let list = [...computedBalanceRows];
@@ -1451,7 +1494,7 @@
                                 <div className="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
                                     <div>
                                         <h3 className="font-bold text-slate-800 text-sm">Detalle de Balance, Vencimientos y Débitos</h3>
-                                        <p className="text-xs text-slate-500">Las tarjetas muestran 1 fila con su total de app; podés ajustar el monto si el resumen difiere (ej. $200) y editar vto o débito.</p>
+                                        <p className="text-xs text-slate-500">Los ítems reflejados desde una sección se descuentan solos de esa sección en Balance para no duplicar.</p>
                                     </div>
                                     <span className="text-xs font-bold text-slate-600">{visibleBalanceRows.length} filas</span>
                                 </div>
@@ -1482,6 +1525,11 @@
                                                                 <span className="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-medium">
                                                                     {row.sourceBadge}
                                                                 </span>
+                                                                {row.hasReplicatedDeduction && !row.isOverridden && (
+                                                                    <span className="text-[11px] bg-sky-50 text-sky-800 px-2 py-0.5 rounded font-semibold">
+                                                                        Sin ítems replicados aparte
+                                                                    </span>
+                                                                )}
                                                                 {row.dueDate && (
                                                                     <span className="text-[11px] bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-bold">
                                                                         vto {row.dueDate}
