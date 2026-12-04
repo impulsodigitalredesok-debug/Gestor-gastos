@@ -52,6 +52,8 @@
 
         const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwUwFVMIERA77H9H6MjF8oKZJL8WD-WloErz0IP9dlhhh_PdLaCakTGJj2HG4NFirJP/exec";
 
+        const EXCLUDED_BALANCE_SECTIONS = new Set(['impuestos', 'otros']);
+
         const DEFAULT_STATE = {
             salary: 0,
             payDate: '',
@@ -110,6 +112,10 @@
             { id: 'bal_ovaldo', label: 'OVALDO', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 36 },
             { id: 'bal_igle', label: 'Igle', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 37 }
         ];
+
+        const isExcludedBalanceSection = (secName) => {
+            return EXCLUDED_BALANCE_SECTIONS.has(String(secName || '').trim().toLowerCase());
+        };
 
         const parseBool = (val, fallback = false) => {
             if (typeof val === 'boolean') return val;
@@ -223,10 +229,6 @@
             const [currentInstallment, setCurrentInstallment] = useState(1);
             const [isRecurring, setIsRecurring] = useState(false);
             const [isNextMonth, setIsNextMonth] = useState(false);
-            const [sendToBalance, setSendToBalance] = useState(false);
-            const [dueDate, setDueDate] = useState('');
-            const [isDebit, setIsDebit] = useState(false);
-            const [debitFrom, setDebitFrom] = useState('');
 
             const [balanceFilter, setBalanceFilter] = useState('all');
             const [sortByDue, setSortByDue] = useState(false);
@@ -289,11 +291,7 @@
                             currentInstallment: Number(exp.currentInstallment || 1),
                             totalInstallments: Number(exp.totalInstallments || 1),
                             isRecurring: parseBool(exp.isRecurring, false),
-                            isNextMonth: parseBool(exp.isNextMonth, false),
-                            sendToBalance: parseBool(exp.sendToBalance, false),
-                            dueDate: exp.dueDate ? String(exp.dueDate) : '',
-                            isDebit: parseBool(exp.isDebit, false),
-                            debitFrom: exp.debitFrom ? String(exp.debitFrom) : ''
+                            isNextMonth: parseBool(exp.isNextMonth, false)
                         }));
 
                         const loadedSuper = Array.isArray(json.superItems)
@@ -460,10 +458,6 @@
                 setCurrentInstallment(1);
                 setIsRecurring(false);
                 setIsNextMonth(false);
-                setSendToBalance(false);
-                setDueDate('');
-                setIsDebit(false);
-                setDebitFrom('');
                 setExpenseDate(new Date().toISOString().split('T')[0]);
             };
 
@@ -485,11 +479,7 @@
                     totalInstallments: parsedInstallments > 1 ? parsedInstallments : 1,
                     isRecurring: Boolean(isRecurring),
                     date: expenseDate || new Date().toISOString().split('T')[0],
-                    isNextMonth: Boolean(isNextMonth),
-                    sendToBalance: Boolean(sendToBalance),
-                    dueDate: dueDate.trim(),
-                    isDebit: Boolean(isDebit),
-                    debitFrom: isDebit ? debitFrom.trim() : ''
+                    isNextMonth: Boolean(isNextMonth)
                 };
 
                 const actionType = editingId ? "editExpense" : "addExpense";
@@ -519,10 +509,6 @@
                 setSelectedMember(item.member);
                 setExpenseDate(normalizeDateInputValue(item.date) || new Date().toISOString().split('T')[0]);
                 setIsNextMonth(parseBool(item.isNextMonth, false));
-                setSendToBalance(parseBool(item.sendToBalance, false));
-                setDueDate(item.dueDate || '');
-                setIsDebit(parseBool(item.isDebit, false));
-                setDebitFrom(item.debitFrom || '');
                 if (item.totalInstallments > 1) {
                     setIsInstallment(true);
                     setTotalInstallments(item.totalInstallments);
@@ -800,8 +786,6 @@
                     .reduce((sum, i) => sum + getItemTotalWithTax(i), 0);
             }, [projectedNextMonthItems, primaryMember, creditCardMap, memberTaxStampMap]);
 
-            const nextMonthRemainingSalary = data.salary - nextMonthPrimaryExpenses;
-
             const nextCycleInfo = useMemo(() => {
                 const end = toLocalMidnight(nextPayDate);
                 if (!end) return { days: 30, isCustom: false };
@@ -811,6 +795,7 @@
                 return { days: diffDays > 0 ? diffDays : 1, isCustom: true };
             }, [nextPayDate]);
 
+            const nextMonthRemainingSalary = data.salary - nextMonthPrimaryExpenses;
             const nextMonthDailyBudget = nextCycleInfo.days > 0 ? (nextMonthRemainingSalary / nextCycleInfo.days) : nextMonthRemainingSalary;
 
             const totalsByMember = useMemo(() => {
@@ -829,28 +814,27 @@
                 return map;
             }, [data.members, data.expenses, primaryMember, creditCardMap, memberTaxStampMap]);
 
-            // Suma por sección de los movimientos del mes actual que se replican en Balance
-            const replicatedOffsetBySection = useMemo(() => {
-                const map = {};
-                data.expenses
-                    .filter(e => parseBool(e.sendToBalance, false) && !parseBool(e.isNextMonth, false))
-                    .forEach(exp => {
-                        const sec = String(exp.section || '').trim();
-                        if (!sec) return;
-                        map[sec] = (map[sec] || 0) + Number(exp.amount || 0);
-                    });
-                return map;
-            }, [data.expenses]);
-
             const computedBalanceRows = useMemo(() => {
                 const saved = Array.isArray(data.balanceRows) && data.balanceRows.length > 0
                     ? data.balanceRows
                     : DEFAULT_BALANCE_SEED;
 
+                const savedById = new Map();
+                const savedByRefKey = new Map();
+                saved.forEach(r => {
+                    savedById.set(String(r.id), r);
+                    if (r.refKey) savedByRefKey.set(String(r.refKey), r);
+                });
+
                 const result = [];
                 const seenKeys = new Set();
 
                 saved.forEach(r => {
+                    // Omitir Impuestos y Otros en Balance
+                    if (r.kind === 'card' && isExcludedBalanceSection(r.refKey || r.label)) {
+                        return;
+                    }
+
                     if (r.kind === 'manual') {
                         result.push({
                             ...r,
@@ -861,9 +845,7 @@
                         });
                     } else if (r.kind === 'card') {
                         const cardObj = cardSummaries.find(c => c.name === r.refKey);
-                        const rawCardTotal = cardObj ? cardObj.total : 0;
-                        const replicatedOffset = replicatedOffsetBySection[r.refKey] || 0;
-                        const computedAmt = Math.max(0, rawCardTotal - replicatedOffset);
+                        const computedAmt = cardObj ? cardObj.total : 0;
                         const hasOverride = r.amount !== null && r.amount !== undefined && r.amount !== '' && !isNaN(Number(r.amount));
                         const effectiveAmt = hasOverride ? Number(r.amount) : computedAmt;
                         seenKeys.add(`card::${r.refKey}`);
@@ -876,7 +858,6 @@
                             computedAmount: computedAmt,
                             effectiveAmount: effectiveAmt,
                             isOverridden: hasOverride && Math.abs(Number(r.amount) - computedAmt) > 0.001,
-                            hasReplicatedDeduction: replicatedOffset > 0,
                             sourceBadge: cardObj?.isCredit ? 'Tarjeta Crédito' : 'Sección'
                         });
                     } else if (r.kind === 'member_receivable') {
@@ -899,12 +880,12 @@
                     }
                 });
 
+                // Agregar tarjetas/secciones nuevas excepto Impuestos y Otros
                 cardSummaries.forEach(c => {
+                    if (isExcludedBalanceSection(c.name)) return;
                     const key = `card::${c.name}`;
                     if (!seenKeys.has(key)) {
                         seenKeys.add(key);
-                        const replicatedOffset = replicatedOffsetBySection[c.name] || 0;
-                        const computedAmt = Math.max(0, c.total - replicatedOffset);
                         result.push({
                             id: `bal_card_${c.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
                             label: c.name,
@@ -918,15 +899,15 @@
                             active: true,
                             note: '',
                             sortOrder: 100 + result.length,
-                            computedAmount: computedAmt,
-                            effectiveAmount: computedAmt,
+                            computedAmount: c.total,
+                            effectiveAmount: c.total,
                             isOverridden: false,
-                            hasReplicatedDeduction: replicatedOffset > 0,
                             sourceBadge: c.isCredit ? 'Tarjeta Crédito' : 'Sección'
                         });
                     }
                 });
 
+                // Integrantes adicionales
                 data.members.slice(1).forEach(m => {
                     const key = `member_receivable::${m.name}`;
                     if (!seenKeys.has(key)) {
@@ -953,34 +934,38 @@
                     }
                 });
 
+                // Cada ítem de Impuestos y Otros aparece automáticamente en Balance con su importe (y sello si aplica)
                 data.expenses
-                    .filter(e => parseBool(e.sendToBalance, false) && !parseBool(e.isNextMonth, false))
+                    .filter(e => isExcludedBalanceSection(e.section) && !parseBool(e.isNextMonth, false))
                     .forEach(exp => {
-                        const rawAmt = Number(exp.amount || 0);
-                        const isIncome = rawAmt < 0;
-                        const absAmt = Math.abs(rawAmt);
+                        const totalWithTax = getItemTotalWithTax(exp);
+                        const isIncome = totalWithTax < 0;
+                        const absAmt = Math.abs(totalWithTax);
+                        const rowId = `bal_sec_${exp.id}`;
+                        const savedMeta = savedById.get(rowId) || savedByRefKey.get(String(exp.id));
+
                         result.push({
-                            id: `bal_exp_${exp.id}`,
+                            id: rowId,
                             label: exp.description || exp.section,
                             type: isIncome ? 'income' : 'expense',
-                            kind: 'expense_item',
-                            refKey: exp.id,
+                            kind: 'section_item',
+                            refKey: String(exp.id),
                             amount: absAmt,
-                            dueDate: exp.dueDate || '',
-                            isDebit: parseBool(exp.isDebit, false),
-                            debitFrom: exp.debitFrom || '',
-                            active: true,
-                            note: `${exp.section} · ${exp.member}`,
+                            dueDate: savedMeta?.dueDate ? String(savedMeta.dueDate) : '',
+                            isDebit: savedMeta ? parseBool(savedMeta.isDebit, false) : false,
+                            debitFrom: savedMeta?.debitFrom ? String(savedMeta.debitFrom) : '',
+                            active: savedMeta ? parseBool(savedMeta.active, true) : true,
+                            note: savedMeta?.note ? String(savedMeta.note) : `${exp.section} · ${exp.member}`,
                             sortOrder: 300 + result.length,
                             computedAmount: absAmt,
                             effectiveAmount: absAmt,
                             isOverridden: false,
-                            sourceBadge: isIncome ? 'Reintegro desde app' : `Desde ${exp.section}`
+                            sourceBadge: exp.section
                         });
                     });
 
                 return result;
-            }, [data.balanceRows, data.cards, data.members, data.expenses, cardSummaries, totalsByMember, replicatedOffsetBySection]);
+            }, [data.balanceRows, data.cards, data.members, data.expenses, cardSummaries, totalsByMember, creditCardMap, memberTaxStampMap]);
 
             const visibleBalanceRows = useMemo(() => {
                 let list = [...computedBalanceRows];
@@ -1056,32 +1041,31 @@
                     ? [...data.balanceRows]
                     : [...DEFAULT_BALANCE_SEED];
 
-                if (row.kind === 'expense_item') {
-                    const originalExp = data.expenses.find(e => `bal_exp_${e.id}` === row.id);
-                    if (originalExp) {
-                        const signedAmt = row.type === 'income' ? -Math.abs(finalDraft) : Math.abs(finalDraft);
-                        setSaving(true);
-                        await fetch(SCRIPT_URL, {
-                            method: 'POST',
-                            mode: 'no-cors',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                action: 'editExpense',
-                                expense: {
-                                    ...originalExp,
-                                    amount: signedAmt,
-                                    dueDate: balanceDraftDueDate.trim(),
-                                    isDebit: Boolean(balanceDraftIsDebit),
-                                    debitFrom: balanceDraftIsDebit ? balanceDraftDebitFrom.trim() : ''
-                                }
-                            })
-                        });
-                        await new Promise(r => setTimeout(r, 700));
-                        await fetchData();
-                        setEditingBalanceId(null);
-                        setSaving(false);
-                        return;
+                if (row.kind === 'section_item') {
+                    // Guarda vencimiento, débito y cuenta en balanceRows sin tocar el importe cargado en Impuestos/Otros
+                    const idx = baseList.findIndex(item => item.id === row.id || item.refKey === row.refKey);
+                    const metaEntry = {
+                        id: row.id,
+                        label: row.label,
+                        type: row.type,
+                        kind: 'section_item',
+                        refKey: row.refKey,
+                        amount: null,
+                        dueDate: balanceDraftDueDate.trim(),
+                        isDebit: Boolean(balanceDraftIsDebit),
+                        debitFrom: balanceDraftIsDebit ? balanceDraftDebitFrom.trim() : '',
+                        active: row.active,
+                        note: balanceDraftNote.trim(),
+                        sortOrder: row.sortOrder || (idx >= 0 ? idx + 1 : baseList.length + 1)
+                    };
+                    if (idx >= 0) {
+                        baseList[idx] = metaEntry;
+                    } else {
+                        baseList.push(metaEntry);
                     }
+                    await persistBalanceRows(baseList);
+                    setEditingBalanceId(null);
+                    return;
                 }
 
                 const idx = baseList.findIndex(item => item.id === row.id);
@@ -1125,14 +1109,13 @@
             };
 
             const handleToggleBalanceActive = async (row) => {
-                if (row.kind === 'expense_item') return;
                 let baseList = Array.isArray(data.balanceRows) && data.balanceRows.length > 0
                     ? [...data.balanceRows]
                     : [...DEFAULT_BALANCE_SEED];
 
-                const idx = baseList.findIndex(item => item.id === row.id);
+                const idx = baseList.findIndex(item => item.id === row.id || (row.refKey && item.refKey === row.refKey));
                 if (idx >= 0) {
-                    baseList[idx] = { ...baseList[idx], active: !baseList[idx].active };
+                    baseList[idx] = { ...baseList[idx], active: !row.active };
                 } else {
                     baseList.push({
                         id: row.id,
@@ -1249,8 +1232,6 @@
                     item.section.toLowerCase().includes(term) ||
                     String(item.amount).includes(term) ||
                     (item.date || '').includes(term) ||
-                    (item.dueDate || '').toLowerCase().includes(term) ||
-                    (item.debitFrom || '').toLowerCase().includes(term) ||
                     (item.amount < 0 && 'reintegro'.includes(term)) ||
                     (parseBool(item.isNextMonth, false) && 'proximo'.includes(term))
                 );
@@ -1494,7 +1475,7 @@
                                 <div className="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
                                     <div>
                                         <h3 className="font-bold text-slate-800 text-sm">Detalle de Balance, Vencimientos y Débitos</h3>
-                                        <p className="text-xs text-slate-500">Los ítems reflejados desde una sección se descuentan solos de esa sección en Balance para no duplicar.</p>
+                                        <p className="text-xs text-slate-500">Cada ítem de Impuestos y Otros aparece solo acá. Tocá Editar para anotar vencimiento y de dónde debita.</p>
                                     </div>
                                     <span className="text-xs font-bold text-slate-600">{visibleBalanceRows.length} filas</span>
                                 </div>
@@ -1503,19 +1484,18 @@
                                     {visibleBalanceRows.map(row => {
                                         const isEditing = editingBalanceId === row.id;
                                         const isIncome = row.type === 'income';
+                                        const isAmountLocked = row.kind === 'section_item';
                                         return (
                                             <div key={row.id} className={`p-4 transition ${!row.active ? 'opacity-50 bg-slate-50' : (isEditing ? 'bg-amber-50/70' : 'hover:bg-slate-50/70')}`}>
                                                 <div className="flex flex-wrap justify-between items-start gap-3">
                                                     <div className="flex items-start gap-3">
-                                                        {row.kind !== 'expense_item' && (
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={Boolean(row.active)}
-                                                                onChange={() => handleToggleBalanceActive(row)}
-                                                                className="mt-1 w-4 h-4 text-emerald-600 rounded cursor-pointer"
-                                                                title="Incluir o excluir del cálculo neto"
-                                                            />
-                                                        )}
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={Boolean(row.active)}
+                                                            onChange={() => handleToggleBalanceActive(row)}
+                                                            className="mt-1 w-4 h-4 text-emerald-600 rounded cursor-pointer"
+                                                            title="Incluir o excluir del cálculo neto"
+                                                        />
                                                         <div>
                                                             <div className="flex flex-wrap items-center gap-2">
                                                                 <span className={`font-bold text-xs px-2 py-0.5 rounded ${isIncome ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
@@ -1525,11 +1505,6 @@
                                                                 <span className="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-medium">
                                                                     {row.sourceBadge}
                                                                 </span>
-                                                                {row.hasReplicatedDeduction && !row.isOverridden && (
-                                                                    <span className="text-[11px] bg-sky-50 text-sky-800 px-2 py-0.5 rounded font-semibold">
-                                                                        Sin ítems replicados aparte
-                                                                    </span>
-                                                                )}
                                                                 {row.dueDate && (
                                                                     <span className="text-[11px] bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-bold">
                                                                         vto {row.dueDate}
@@ -1589,14 +1564,15 @@
                                                     <div className="mt-3 pt-3 border-t border-amber-200 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5 items-end">
                                                         <div>
                                                             <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                                                                Monto ($) {row.kind !== 'manual' && `(App: ${formatMoney(row.computedAmount)})`}
+                                                                {isAmountLocked ? 'Monto (viene de la sección)' : `Monto ($) ${row.kind !== 'manual' ? `(App: ${formatMoney(row.computedAmount)})` : ''}`}
                                                             </label>
                                                             <input
                                                                 type="number"
                                                                 step="any"
+                                                                disabled={isAmountLocked}
                                                                 value={balanceDraftAmount}
                                                                 onChange={e => setBalanceDraftAmount(e.target.value)}
-                                                                className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white font-semibold"
+                                                                className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white font-semibold disabled:bg-slate-100 disabled:text-slate-500"
                                                             />
                                                         </div>
                                                         <div>
@@ -1986,11 +1962,6 @@
                                                                 <span className="text-[11px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-bold">{item.section}</span>
                                                                 <span className="text-[11px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded font-medium">{item.member}</span>
                                                                 <span className="text-[11px] text-slate-400">{item.date}</span>
-                                                                {parseBool(item.sendToBalance, false) && (
-                                                                    <span className="text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded">
-                                                                        En Balance{item.dueDate ? ` · vto ${item.dueDate}` : ''}{item.isDebit ? ` · Déb${item.debitFrom ? ` ${item.debitFrom}` : ''}` : ''}
-                                                                    </span>
-                                                                )}
                                                                 {parseBool(item.isNextMonth, false) && (
                                                                     <span className="text-[11px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded">
                                                                         Próximo Mes (Post-cierre)
@@ -2179,7 +2150,7 @@
                                         <label className="block text-xs font-medium text-slate-500 mb-1">Detalle / Comercio / Concepto</label>
                                         <input
                                             type="text"
-                                            placeholder="ej: LUZ, GAS, Préstamo, Supermercado..."
+                                            placeholder="ej: LUZ, GAS, Supermercado..."
                                             value={description}
                                             onChange={e => setDescription(e.target.value)}
                                             className="w-full border border-slate-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
@@ -2210,60 +2181,6 @@
                                                 className="w-full border border-slate-300 rounded-lg p-2 text-sm outline-none"
                                             />
                                         )}
-                                    </div>
-
-                                    <div className="md:col-span-3 bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-3">
-                                        <div className="flex flex-wrap gap-4 items-center justify-between">
-                                            <div className="flex items-center gap-2">
-                                                <input
-                                                    type="checkbox"
-                                                    id="sendToBalance"
-                                                    checked={sendToBalance}
-                                                    onChange={e => setSendToBalance(e.target.checked)}
-                                                    className="w-4 h-4 text-emerald-700 rounded"
-                                                />
-                                                <label htmlFor="sendToBalance" className="text-xs font-bold text-emerald-950">
-                                                    Reflejar este movimiento en 🧮 Balance (ideal para Luz, Gas, Préstamo, Diezmo, etc.)
-                                                </label>
-                                            </div>
-
-                                            <div className="flex items-center gap-2">
-                                                <input
-                                                    type="checkbox"
-                                                    id="isDebit"
-                                                    checked={isDebit}
-                                                    onChange={e => setIsDebit(e.target.checked)}
-                                                    className="w-4 h-4 text-amber-600 rounded"
-                                                />
-                                                <label htmlFor="isDebit" className="text-xs font-bold text-slate-800">
-                                                    ¿Es por débito?
-                                                </label>
-                                            </div>
-                                        </div>
-
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                            <div>
-                                                <label className="block text-[11px] font-bold text-slate-600 mb-1">Fecha de Vto (para Balance)</label>
-                                                <input
-                                                    type="text"
-                                                    placeholder="ej: 10/12 o 2026-12-10"
-                                                    value={dueDate}
-                                                    onChange={e => setDueDate(e.target.value)}
-                                                    className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white outline-none focus:ring-2 focus:ring-emerald-500"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="block text-[11px] font-bold text-slate-600 mb-1">¿De dónde se debita?</label>
-                                                <input
-                                                    type="text"
-                                                    disabled={!isDebit}
-                                                    placeholder="ej: deb prov, deb hipo, CA MACRO"
-                                                    value={debitFrom}
-                                                    onChange={e => setDebitFrom(e.target.value)}
-                                                    className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white disabled:bg-slate-100 outline-none focus:ring-2 focus:ring-emerald-500"
-                                                />
-                                            </div>
-                                        </div>
                                     </div>
 
                                     <div className="md:col-span-3 flex flex-wrap gap-5 pt-1 items-center">
@@ -2343,11 +2260,6 @@
                                                             )}
                                                             <span className="text-[11px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded font-medium">{item.member}</span>
                                                             <span className="text-[11px] text-slate-400">{item.date}</span>
-                                                            {parseBool(item.sendToBalance, false) && (
-                                                                <span className="text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded">
-                                                                    Balance{item.dueDate ? ` · vto ${item.dueDate}` : ''}{item.isDebit ? ` · Déb${item.debitFrom ? ` ${item.debitFrom}` : ''}` : ''}
-                                                                </span>
-                                                            )}
                                                             {parseBool(item.isNextMonth, false) && (
                                                                 <span className="text-[11px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded">
                                                                     Próximo Mes (Post-cierre)
@@ -2426,7 +2338,7 @@
 
                             <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
                                 <h3 className="font-bold text-slate-800 mb-2">💳 Gestionar Secciones y Tarjetas</h3>
-                                <p className="text-xs text-slate-500 mb-4">Cada tarjeta o sección aparece como 1 fila en Balance tomando su total calculado (con sello si aplica).</p>
+                                <p className="text-xs text-slate-500 mb-4">Cada tarjeta aparece como 1 fila en Balance (excepto Impuestos y Otros, cuyos ítems aparecen detallados uno por uno).</p>
                                 <div className="space-y-2 mb-4">
                                     {data.cards.map(c => (
                                         <div key={c.name} className="flex justify-between items-center p-3 bg-slate-50 rounded-lg border border-slate-100 text-sm">
