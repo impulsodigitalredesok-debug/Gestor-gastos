@@ -117,6 +117,10 @@
             return EXCLUDED_BALANCE_SECTIONS.has(String(secName || '').trim().toLowerCase());
         };
 
+        const isOtrosSection = (secName) => {
+            return String(secName || '').trim().toLowerCase() === 'otros';
+        };
+
         const parseBool = (val, fallback = false) => {
             if (typeof val === 'boolean') return val;
             if (typeof val === 'string') {
@@ -398,6 +402,7 @@
                         })
                     });
                     setData(updatedData);
+                    await new Promise(resolve => setTimeout(resolve, 600));
                     alert("¡Configuración guardada!");
                 } catch (err) {
                     alert("Error al guardar.");
@@ -649,10 +654,29 @@
 
             const primaryMember = data.members[0]?.name || 'Yo (Principal)';
 
+            const getSignedMemberDelta = (item) => {
+                const totalWithTax = getItemTotalWithTax(item);
+                const mName = item.member || primaryMember;
+                if (isOtrosSection(item.section) && mName !== primaryMember) {
+                    return -totalWithTax;
+                }
+                return totalWithTax;
+            };
+
             const primaryExpensesTotal = useMemo(() => {
                 return data.expenses
-                    .filter(e => e.member === primaryMember && !parseBool(e.isNextMonth, false))
-                    .reduce((sum, e) => sum + getItemTotalWithTax(e), 0);
+                    .filter(e => !parseBool(e.isNextMonth, false))
+                    .reduce((sum, e) => {
+                        const mName = e.member || primaryMember;
+                        const totalWithTax = getItemTotalWithTax(e);
+                        if (mName === primaryMember) {
+                            return sum + totalWithTax;
+                        }
+                        if (isOtrosSection(e.section)) {
+                            return sum + totalWithTax;
+                        }
+                        return sum;
+                    }, 0);
             }, [data.expenses, primaryMember, creditCardMap, memberTaxStampMap]);
 
             const remainingSalary = data.salary - primaryExpensesTotal;
@@ -781,9 +805,14 @@
             }, [nextMonthCardTotals]);
 
             const nextMonthPrimaryExpenses = useMemo(() => {
-                return projectedNextMonthItems
-                    .filter(i => i.member === primaryMember)
-                    .reduce((sum, i) => sum + getItemTotalWithTax(i), 0);
+                return projectedNextMonthItems.reduce((sum, i) => {
+                    const mName = i.member || primaryMember;
+                    const totalWithTax = getItemTotalWithTax(i);
+                    if (mName === primaryMember || isOtrosSection(i.section)) {
+                        return sum + totalWithTax;
+                    }
+                    return sum;
+                }, 0);
             }, [projectedNextMonthItems, primaryMember, creditCardMap, memberTaxStampMap]);
 
             const nextCycleInfo = useMemo(() => {
@@ -800,15 +829,32 @@
 
             const totalsByMember = useMemo(() => {
                 const map = {};
-                data.members.forEach(m => map[m.name] = { current: 0, next: 0 });
+                data.members.forEach(m => {
+                    map[m.name] = {
+                        current: 0,
+                        next: 0,
+                        cardsCurrent: 0,
+                        otrosCreditCurrent: 0
+                    };
+                });
+
                 data.expenses.forEach(e => {
                     const mName = e.member || primaryMember;
-                    if (!map[mName]) map[mName] = { current: 0, next: 0 };
+                    if (!map[mName]) {
+                        map[mName] = { current: 0, next: 0, cardsCurrent: 0, otrosCreditCurrent: 0 };
+                    }
                     const totalWithTax = getItemTotalWithTax(e);
+                    const signedDelta = getSignedMemberDelta(e);
+
                     if (parseBool(e.isNextMonth, false)) {
-                        map[mName].next += totalWithTax;
+                        map[mName].next += signedDelta;
                     } else {
-                        map[mName].current += totalWithTax;
+                        map[mName].current += signedDelta;
+                        if (isOtrosSection(e.section) && mName !== primaryMember) {
+                            map[mName].otrosCreditCurrent += totalWithTax;
+                        } else {
+                            map[mName].cardsCurrent += totalWithTax;
+                        }
                     }
                 });
                 return map;
@@ -830,7 +876,6 @@
                 const seenKeys = new Set();
 
                 saved.forEach(r => {
-                    // Omitir Impuestos y Otros en Balance
                     if (r.kind === 'card' && isExcludedBalanceSection(r.refKey || r.label)) {
                         return;
                     }
@@ -862,25 +907,33 @@
                         });
                     } else if (r.kind === 'member_receivable') {
                         const memberInfo = totalsByMember[r.refKey];
-                        const computedAmt = memberInfo ? Math.max(0, memberInfo.current) : 0;
+                        const netSigned = memberInfo ? memberInfo.current : 0;
+                        const dynamicType = netSigned >= 0 ? 'income' : 'expense';
+                        const computedAbs = Math.abs(netSigned);
                         const hasOverride = r.amount !== null && r.amount !== undefined && r.amount !== '' && !isNaN(Number(r.amount));
-                        const effectiveAmt = hasOverride ? Number(r.amount) : computedAmt;
+                        const effectiveAmt = hasOverride ? Number(r.amount) : computedAbs;
                         seenKeys.add(`member_receivable::${r.refKey}`);
+
+                        let dynamicNote = r.note || '';
+                        if (!dynamicNote && memberInfo && memberInfo.otrosCreditCurrent !== 0) {
+                            dynamicNote = `Tarjetas: ${formatMoney(memberInfo.cardsCurrent)} · Pagó en Otros: ${formatMoney(memberInfo.otrosCreditCurrent)}`;
+                        }
+
                         result.push({
                             ...r,
                             label: r.label || r.refKey,
-                            type: 'income',
+                            type: dynamicType,
                             kind: 'member_receivable',
                             refKey: r.refKey,
-                            computedAmount: computedAmt,
+                            note: dynamicNote,
+                            computedAmount: computedAbs,
                             effectiveAmount: effectiveAmt,
-                            isOverridden: hasOverride && Math.abs(Number(r.amount) - computedAmt) > 0.001,
-                            sourceBadge: 'A cobrar integrante'
+                            isOverridden: hasOverride && Math.abs(Number(r.amount) - computedAbs) > 0.001,
+                            sourceBadge: netSigned >= 0 ? 'A cobrar integrante' : 'A devolver a integrante'
                         });
                     }
                 });
 
-                // Agregar tarjetas/secciones nuevas excepto Impuestos y Otros
                 cardSummaries.forEach(c => {
                     if (isExcludedBalanceSection(c.name)) return;
                     const key = `card::${c.name}`;
@@ -907,16 +960,18 @@
                     }
                 });
 
-                // Integrantes adicionales
+                // Replica automáticamente cada integrante adicional en Balance
                 data.members.slice(1).forEach(m => {
                     const key = `member_receivable::${m.name}`;
                     if (!seenKeys.has(key)) {
                         seenKeys.add(key);
-                        const computedAmt = Math.max(0, totalsByMember[m.name]?.current || 0);
+                        const memberInfo = totalsByMember[m.name];
+                        const netSigned = memberInfo ? memberInfo.current : 0;
+                        const computedAbs = Math.abs(netSigned);
                         result.push({
                             id: `bal_mem_${m.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
                             label: m.name,
-                            type: 'income',
+                            type: netSigned >= 0 ? 'income' : 'expense',
                             kind: 'member_receivable',
                             refKey: m.name,
                             amount: null,
@@ -924,19 +979,25 @@
                             isDebit: false,
                             debitFrom: '',
                             active: true,
-                            note: '',
+                            note: memberInfo && memberInfo.otrosCreditCurrent !== 0
+                                ? `Tarjetas: ${formatMoney(memberInfo.cardsCurrent)} · Pagó en Otros: ${formatMoney(memberInfo.otrosCreditCurrent)}`
+                                : '',
                             sortOrder: 200 + result.length,
-                            computedAmount: computedAmt,
-                            effectiveAmount: computedAmt,
+                            computedAmount: computedAbs,
+                            effectiveAmount: computedAbs,
                             isOverridden: false,
-                            sourceBadge: 'A cobrar integrante'
+                            sourceBadge: netSigned >= 0 ? 'A cobrar integrante' : 'A devolver a integrante'
                         });
                     }
                 });
 
-                // Cada ítem de Impuestos y Otros aparece automáticamente en Balance con su importe (y sello si aplica)
                 data.expenses
-                    .filter(e => isExcludedBalanceSection(e.section) && !parseBool(e.isNextMonth, false))
+                    .filter(e => {
+                        if (!isExcludedBalanceSection(e.section) || parseBool(e.isNextMonth, false)) return false;
+                        const mName = e.member || primaryMember;
+                        if (isOtrosSection(e.section) && mName !== primaryMember) return false;
+                        return true;
+                    })
                     .forEach(exp => {
                         const totalWithTax = getItemTotalWithTax(exp);
                         const isIncome = totalWithTax < 0;
@@ -965,7 +1026,7 @@
                     });
 
                 return result;
-            }, [data.balanceRows, data.cards, data.members, data.expenses, cardSummaries, totalsByMember, creditCardMap, memberTaxStampMap]);
+            }, [data.balanceRows, data.cards, data.members, data.expenses, cardSummaries, totalsByMember, primaryMember, creditCardMap, memberTaxStampMap]);
 
             const visibleBalanceRows = useMemo(() => {
                 let list = [...computedBalanceRows];
@@ -1042,7 +1103,6 @@
                     : [...DEFAULT_BALANCE_SEED];
 
                 if (row.kind === 'section_item') {
-                    // Guarda vencimiento, débito y cuenta en balanceRows sin tocar el importe cargado en Impuestos/Otros
                     const idx = baseList.findIndex(item => item.id === row.id || item.refKey === row.refKey);
                     const metaEntry = {
                         id: row.id,
@@ -1475,7 +1535,7 @@
                                 <div className="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
                                     <div>
                                         <h3 className="font-bold text-slate-800 text-sm">Detalle de Balance, Vencimientos y Débitos</h3>
-                                        <p className="text-xs text-slate-500">Cada ítem de Impuestos y Otros aparece solo acá. Tocá Editar para anotar vencimiento y de dónde debita.</p>
+                                        <p className="text-xs text-slate-500">Cada integrante nuevo aparece acá automáticamente. Tocá Editar para anotar vto y débito.</p>
                                     </div>
                                     <span className="text-xs font-bold text-slate-600">{visibleBalanceRows.length} filas</span>
                                 </div>
@@ -1502,7 +1562,7 @@
                                                                     {isIncome ? '+' : '-'}
                                                                 </span>
                                                                 <span className="font-bold text-slate-900 text-sm">{row.label}</span>
-                                                                <span className="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-medium">
+                                                                <span className={`text-[11px] px-2 py-0.5 rounded font-medium ${row.sourceBadge === 'A devolver a integrante' ? 'bg-amber-100 text-amber-900 font-bold' : 'bg-slate-100 text-slate-600'}`}>
                                                                     {row.sourceBadge}
                                                                 </span>
                                                                 {row.dueDate && (
@@ -2010,29 +2070,40 @@
                                     </div>
 
                                     <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
-                                        <h3 className="font-bold text-slate-800 mb-1">👥 Total a Pagar por Integrante</h3>
-                                        <p className="text-xs text-slate-500 mb-4">Incluye 1,2% de imp. sello según la configuración de cada integrante en crédito.</p>
+                                        <h3 className="font-bold text-slate-800 mb-1">👥 Total Neto por Integrante</h3>
+                                        <p className="text-xs text-slate-500 mb-4">Incluye 1,2% de sello y resta como saldo a favor lo pagado por ese integrante en Otros.</p>
                                         <div className="space-y-3">
                                             {Object.entries(totalsByMember).map(([memberName, info]) => {
                                                 const isPrimary = memberName === primaryMember;
                                                 const hasStamp = memberTaxStampMap[memberName] !== undefined
                                                     ? Boolean(memberTaxStampMap[memberName])
                                                     : true;
+                                                const isCreditInFavor = !isPrimary && info.current < 0;
+
                                                 return (
-                                                    <div key={memberName} className="p-3 bg-slate-50 rounded-lg border border-slate-200 flex justify-between items-center">
+                                                    <div key={memberName} className="p-3 bg-slate-50 rounded-lg border border-slate-200 flex justify-between items-center gap-2">
                                                         <div>
                                                             <div className="font-bold text-slate-800 text-sm">{memberName}</div>
                                                             <div className="flex flex-wrap gap-1 mt-0.5">
-                                                                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${isPrimary ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-800'}`}>
-                                                                    {isPrimary ? 'Descuenta de Tu Sueldo' : 'No descuenta de Tu Sueldo'}
+                                                                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${isPrimary ? 'bg-indigo-100 text-indigo-700' : (isCreditInFavor ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800')}`}>
+                                                                    {isPrimary
+                                                                        ? 'Descuenta de Tu Sueldo'
+                                                                        : (isCreditInFavor ? 'A devolverle (saldo a favor)' : 'Neto a cobrarte')}
                                                                 </span>
                                                                 <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${hasStamp ? 'bg-purple-100 text-purple-700' : 'bg-slate-200 text-slate-600'}`}>
                                                                     {hasStamp ? 'Con sello 1,2%' : 'Sin sello'}
                                                                 </span>
                                                             </div>
+                                                            {!isPrimary && info.otrosCreditCurrent !== 0 && (
+                                                                <div className="text-[11px] text-slate-500 mt-1">
+                                                                    Tarjetas: {formatMoney(info.cardsCurrent)} · Pagó en Otros: -{formatMoney(info.otrosCreditCurrent)}
+                                                                </div>
+                                                            )}
                                                         </div>
                                                         <div className="text-right">
-                                                            <span className="font-bold text-slate-900 text-base block">{formatMoney(info.current)}</span>
+                                                            <span className={`font-bold text-base block ${isCreditInFavor ? 'text-emerald-700' : 'text-slate-900'}`}>
+                                                                {isCreditInFavor ? `A favor: ${formatMoney(Math.abs(info.current))}` : formatMoney(info.current)}
+                                                            </span>
                                                             {info.next !== 0 && (
                                                                 <span className="text-[10px] text-amber-800 font-semibold">
                                                                     Próx: {info.next > 0 ? `+${formatMoney(info.next)}` : formatMoney(info.next)}
@@ -2054,15 +2125,21 @@
                             {activeCardSummary && (
                                 <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
                                     <div className="flex flex-wrap justify-between items-baseline gap-2 mb-1">
-                                        <h3 className="font-bold text-slate-800">👥 Total a Pagar por Integrante en {activeView}</h3>
+                                        <h3 className="font-bold text-slate-800">
+                                            {isOtrosSection(activeView)
+                                                ? '👥 Pagos en Otros por Integrante'
+                                                : `👥 Total a Pagar por Integrante en ${activeView}`}
+                                        </h3>
                                         <span className="text-xs font-bold text-slate-700">
                                             Total sección mes: {formatMoney(activeCardSummary.total)}
                                         </span>
                                     </div>
                                     <p className="text-xs text-slate-500 mb-4">
-                                        {activeCardSummary.isCredit
-                                            ? 'Aplica 1,2% de sello sobre consumos positivos solo en integrantes con sello habilitado.'
-                                            : 'Total neto por integrante en este mes y próximo cierre.'}
+                                        {isOtrosSection(activeView)
+                                            ? 'Lo cargado a otro integrante suma como saldo a favor de él/ella y se descuenta de lo que gastó en tarjetas.'
+                                            : (activeCardSummary.isCredit
+                                                ? 'Aplica 1,2% de sello sobre consumos positivos solo en integrantes con sello habilitado.'
+                                                : 'Total neto por integrante en este mes y próximo cierre.')}
                                     </p>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         {Object.entries(activeCardSummary.byMember).map(([memberName, info]) => {
@@ -2070,13 +2147,17 @@
                                             const hasStamp = memberTaxStampMap[memberName] !== undefined
                                                 ? Boolean(memberTaxStampMap[memberName])
                                                 : true;
+                                            const isOtrosOtherMember = isOtrosSection(activeView) && !isPrimary;
+
                                             return (
                                                 <div key={memberName} className="p-3 bg-slate-50 rounded-lg border border-slate-200 flex justify-between items-center">
                                                     <div>
                                                         <div className="font-bold text-slate-800 text-sm">{memberName}</div>
                                                         <div className="flex flex-wrap gap-1 mt-0.5">
-                                                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${isPrimary ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-800'}`}>
-                                                                {isPrimary ? 'Descuenta de Tu Sueldo' : 'No descuenta de Tu Sueldo'}
+                                                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${isOtrosOtherMember ? 'bg-emerald-100 text-emerald-800' : (isPrimary ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-800')}`}>
+                                                                {isOtrosOtherMember
+                                                                    ? 'Saldo a favor (a devolver / resta de tarjeta)'
+                                                                    : (isPrimary ? 'Descuenta de Tu Sueldo' : 'No descuenta de Tu Sueldo')}
                                                             </span>
                                                             {activeCardSummary.isCredit && (
                                                                 <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${hasStamp ? 'bg-purple-100 text-purple-700' : 'bg-slate-200 text-slate-600'}`}>
@@ -2086,7 +2167,9 @@
                                                         </div>
                                                     </div>
                                                     <div className="text-right">
-                                                        <span className="font-bold text-slate-900 text-base block">{formatMoney(info.current)}</span>
+                                                        <span className={`font-bold text-base block ${isOtrosOtherMember && info.current > 0 ? 'text-emerald-700' : 'text-slate-900'}`}>
+                                                            {isOtrosOtherMember && info.current > 0 ? `-${formatMoney(info.current)}` : formatMoney(info.current)}
+                                                        </span>
                                                         {info.next !== 0 && (
                                                             <span className="text-[10px] text-amber-800 font-semibold">
                                                                 Próx: {info.next > 0 ? `+${formatMoney(info.next)}` : formatMoney(info.next)}
@@ -2126,7 +2209,9 @@
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-medium text-slate-500 mb-1">¿Quién hizo la compra / reintegro?</label>
+                                        <label className="block text-xs font-medium text-slate-500 mb-1">
+                                            {isOtrosSection(activeView) ? '¿Quién pagó (a quién se lo debés)?' : '¿Quién hizo la compra / reintegro?'}
+                                        </label>
                                         <select
                                             value={selectedMember}
                                             onChange={e => setSelectedMember(e.target.value)}
@@ -2150,7 +2235,7 @@
                                         <label className="block text-xs font-medium text-slate-500 mb-1">Detalle / Comercio / Concepto</label>
                                         <input
                                             type="text"
-                                            placeholder="ej: LUZ, GAS, Supermercado..."
+                                            placeholder="ej: Farmacia, Súper, LUZ..."
                                             value={description}
                                             onChange={e => setDescription(e.target.value)}
                                             className="w-full border border-slate-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
@@ -2248,14 +2333,20 @@
                                     <div className="divide-y divide-slate-100">
                                         {filteredExpenses.map(item => {
                                             const isRefund = Number(item.amount) < 0;
+                                            const isMemberCreditInOtros = isOtrosSection(item.section) && item.member !== primaryMember && Number(item.amount) > 0;
                                             return (
-                                                <div key={item.id} className={`p-4 flex flex-wrap justify-between items-center gap-3 transition ${editingId === item.id ? 'bg-amber-50' : (isRefund ? 'bg-emerald-50/40 hover:bg-emerald-50' : 'hover:bg-slate-50')}`}>
+                                                <div key={item.id} className={`p-4 flex flex-wrap justify-between items-center gap-3 transition ${editingId === item.id ? 'bg-amber-50' : ((isRefund || isMemberCreditInOtros) ? 'bg-emerald-50/40 hover:bg-emerald-50' : 'hover:bg-slate-50')}`}>
                                                     <div>
                                                         <div className="font-semibold text-slate-800 text-sm">{item.description}</div>
                                                         <div className="flex flex-wrap gap-2 mt-1 items-center">
                                                             {isRefund && (
                                                                 <span className="text-[11px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">
                                                                     Reintegro
+                                                                </span>
+                                                            )}
+                                                            {isMemberCreditInOtros && (
+                                                                <span className="text-[11px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">
+                                                                    Saldo a favor {item.member}
                                                                 </span>
                                                             )}
                                                             <span className="text-[11px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded font-medium">{item.member}</span>
@@ -2278,7 +2369,7 @@
                                                         </div>
                                                     </div>
                                                     <div className="flex items-center gap-2">
-                                                        <span className={`font-bold text-base mr-2 ${isRefund ? 'text-emerald-700' : 'text-slate-900'}`}>{formatMoney(item.amount)}</span>
+                                                        <span className={`font-bold text-base mr-2 ${(isRefund || isMemberCreditInOtros) ? 'text-emerald-700' : 'text-slate-900'}`}>{formatMoney(item.amount)}</span>
                                                         <button
                                                             onClick={() => handleStartEdit(item)}
                                                             className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-2.5 py-1.5 rounded transition flex items-center gap-1"
@@ -2338,7 +2429,7 @@
 
                             <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
                                 <h3 className="font-bold text-slate-800 mb-2">💳 Gestionar Secciones y Tarjetas</h3>
-                                <p className="text-xs text-slate-500 mb-4">Cada tarjeta aparece como 1 fila en Balance (excepto Impuestos y Otros, cuyos ítems aparecen detallados uno por uno).</p>
+                                <p className="text-xs text-slate-500 mb-4">Cada tarjeta aparece como 1 fila en Balance (excepto Impuestos y Otros, cuyos ítems propios aparecen uno por uno).</p>
                                 <div className="space-y-2 mb-4">
                                     {data.cards.map(c => (
                                         <div key={c.name} className="flex justify-between items-center p-3 bg-slate-50 rounded-lg border border-slate-100 text-sm">
@@ -2380,7 +2471,7 @@
 
                             <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
                                 <h3 className="font-bold text-slate-800 mb-2">👥 Integrantes</h3>
-                                <p className="text-xs text-slate-500 mb-4">Definí qué integrantes pagan el 1,2% de sello en consumos positivos de tarjetas de crédito.</p>
+                                <p className="text-xs text-slate-500 mb-4">Cada integrante nuevo se replica automáticamente en Balance para calcular su saldo neto.</p>
                                 <div className="space-y-2 mb-4">
                                     {data.members.map((m, idx) => (
                                         <div key={m.name} className="flex flex-wrap justify-between items-center p-3 bg-slate-50 rounded-lg border border-slate-100 text-sm gap-2">
