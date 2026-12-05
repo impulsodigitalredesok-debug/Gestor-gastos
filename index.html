@@ -40,7 +40,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- React 18 & ReactDOM -->
     <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
-    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react.production.min.js" crossorigin></script>
     <!-- Babel -->
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 </head>
@@ -91,15 +91,15 @@
 
             { id: 'bal_diezmo', label: 'Diezmo', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 16 },
             { id: 'bal_agua', label: 'Agua', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 17 },
-            { id: 'bal_luz', label: 'LUZ', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '30/11', isDebit: true, debitFrom: 'deb prov', active: true, note: '', sortOrder: 18 },
-            { id: 'bal_gas', label: 'GAS', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '03/12', isDebit: true, debitFrom: 'deb prov', active: true, note: '', sortOrder: 19 },
-            { id: 'bal_serv_san', label: 'SERV SAN', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '10/12', isDebit: true, debitFrom: 'deb hipo', active: true, note: '', sortOrder: 20 },
-            { id: 'bal_patente_muni', label: 'Patente Muni', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '10/12', isDebit: true, debitFrom: 'deb hipo', active: true, note: '', sortOrder: 21 },
-            { id: 'bal_arba', label: 'ARBA', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '13/10', isDebit: true, debitFrom: 'deb prov', active: true, note: '', sortOrder: 22 },
-            { id: 'bal_flow', label: 'Flow', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '09/12', isDebit: true, debitFrom: 'deb prov', active: true, note: '', sortOrder: 23 },
-            { id: 'bal_ingles', label: 'INGLES', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '10/12', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 24 },
+            { id: 'bal_luz', label: 'LUZ', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '2026-11-30', isDebit: true, debitFrom: 'deb prov', active: true, note: '', sortOrder: 18 },
+            { id: 'bal_gas', label: 'GAS', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '2026-12-03', isDebit: true, debitFrom: 'deb prov', active: true, note: '', sortOrder: 19 },
+            { id: 'bal_serv_san', label: 'SERV SAN', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '2026-12-10', isDebit: true, debitFrom: 'deb hipo', active: true, note: '', sortOrder: 20 },
+            { id: 'bal_patente_muni', label: 'Patente Muni', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '2026-12-10', isDebit: true, debitFrom: 'deb hipo', active: true, note: '', sortOrder: 21 },
+            { id: 'bal_arba', label: 'ARBA', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '2026-10-13', isDebit: true, debitFrom: 'deb prov', active: true, note: '', sortOrder: 22 },
+            { id: 'bal_flow', label: 'Flow', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '2026-12-09', isDebit: true, debitFrom: 'deb prov', active: true, note: '', sortOrder: 23 },
+            { id: 'bal_ingles', label: 'INGLES', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '2026-12-10', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 24 },
             { id: 'bal_merpago', label: 'Merpago', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 25 },
-            { id: 'bal_cheque', label: 'CHEQUE', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '20/11', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 26 },
+            { id: 'bal_cheque', label: 'CHEQUE', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '2026-11-20', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 26 },
             { id: 'bal_colonia', label: 'Colonia', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 27 },
             { id: 'bal_swiss', label: 'Swiss Medical', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 28 },
             { id: 'bal_anses', label: 'Anses', type: 'expense', kind: 'manual', refKey: '', amount: 0, dueDate: '', isDebit: false, debitFrom: '', active: true, note: '', sortOrder: 29 },
@@ -180,12 +180,39 @@
         };
 
         const normalizeDateInputValue = (dateInput) => {
-            const d = toLocalMidnight(dateInput);
+            if (!dateInput) return '';
+            const str = String(dateInput).trim();
+            const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (isoMatch) {
+                return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+            }
+            const dmMatch = str.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
+            if (dmMatch) {
+                const day = String(dmMatch[1]).padStart(2, '0');
+                const month = String(dmMatch[2]).padStart(2, '0');
+                const year = dmMatch[3] ? (dmMatch[3].length === 2 ? `20${dmMatch[3]}` : dmMatch[3]) : String(new Date().getFullYear());
+                return `${year}-${month}-${day}`;
+            }
+            const d = toLocalMidnight(str);
             if (!d) return '';
             const yyyy = d.getFullYear();
             const mm = String(d.getMonth() + 1).padStart(2, '0');
             const dd = String(d.getDate()).padStart(2, '0');
             return `${yyyy}-${mm}-${dd}`;
+        };
+
+        const formatDueDateDisplay = (dueStr) => {
+            if (!dueStr || !String(dueStr).trim()) return '';
+            const str = String(dueStr).trim();
+            const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (isoMatch) {
+                return `${isoMatch[3]}/${isoMatch[2]}`;
+            }
+            const dmMatch = str.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
+            if (dmMatch) {
+                return `${String(dmMatch[1]).padStart(2, '0')}/${String(dmMatch[2]).padStart(2, '0')}`;
+            }
+            return str;
         };
 
         const parseDueSortValue = (dueStr) => {
@@ -199,7 +226,7 @@
             if (dmMatch) {
                 const day = String(dmMatch[1]).padStart(2, '0');
                 const month = String(dmMatch[2]).padStart(2, '0');
-                const year = dmMatch[3] ? (dmMatch[3].length === 2 ? `20${dmMatch[3]}` : dmMatch[3]) : '2026';
+                const year = dmMatch[3] ? (dmMatch[3].length === 2 ? `20${dmMatch[3]}` : dmMatch[3]) : String(new Date().getFullYear());
                 return Number(`${year}${month}${day}`);
             }
             return 99999990;
@@ -235,7 +262,7 @@
             const [isNextMonth, setIsNextMonth] = useState(false);
 
             const [balanceFilter, setBalanceFilter] = useState('all');
-            const [sortByDue, setSortByDue] = useState(false);
+            const [sortByDue, setSortByDue] = useState(true);
             const [editingBalanceId, setEditingBalanceId] = useState(null);
             const [balanceDraftAmount, setBalanceDraftAmount] = useState('');
             const [balanceDraftDueDate, setBalanceDraftDueDate] = useState('');
@@ -342,7 +369,7 @@
                                 kind: String(r.kind || 'manual'),
                                 refKey: String(r.refKey || ''),
                                 amount: r.amount === '' || r.amount === null || r.amount === undefined ? null : Number(r.amount),
-                                dueDate: r.dueDate ? String(r.dueDate) : '',
+                                dueDate: normalizeDateInputValue(r.dueDate),
                                 isDebit: parseBool(r.isDebit, false),
                                 debitFrom: r.debitFrom ? String(r.debitFrom) : '',
                                 active: parseBool(r.active, true),
@@ -403,6 +430,7 @@
                     });
                     setData(updatedData);
                     await new Promise(resolve => setTimeout(resolve, 600));
+                    await fetchData();
                     alert("¡Configuración guardada!");
                 } catch (err) {
                     alert("Error al guardar.");
@@ -960,7 +988,6 @@
                     }
                 });
 
-                // Replica automáticamente cada integrante adicional en Balance
                 data.members.slice(1).forEach(m => {
                     const key = `member_receivable::${m.name}`;
                     if (!seenKeys.has(key)) {
@@ -1012,7 +1039,7 @@
                             kind: 'section_item',
                             refKey: String(exp.id),
                             amount: absAmt,
-                            dueDate: savedMeta?.dueDate ? String(savedMeta.dueDate) : '',
+                            dueDate: savedMeta?.dueDate ? normalizeDateInputValue(savedMeta.dueDate) : '',
                             isDebit: savedMeta ? parseBool(savedMeta.isDebit, false) : false,
                             debitFrom: savedMeta?.debitFrom ? String(savedMeta.debitFrom) : '',
                             active: savedMeta ? parseBool(savedMeta.active, true) : true,
@@ -1044,6 +1071,7 @@
                     list = list.filter(r =>
                         r.label.toLowerCase().includes(q) ||
                         (r.dueDate || '').toLowerCase().includes(q) ||
+                        formatDueDateDisplay(r.dueDate).toLowerCase().includes(q) ||
                         (r.debitFrom || '').toLowerCase().includes(q) ||
                         (r.note || '').toLowerCase().includes(q) ||
                         (r.sourceBadge || '').toLowerCase().includes(q)
@@ -1051,7 +1079,11 @@
                 }
 
                 if (sortByDue) {
-                    list.sort((a, b) => parseDueSortValue(a.dueDate) - parseDueSortValue(b.dueDate));
+                    list.sort((a, b) => {
+                        const diff = parseDueSortValue(a.dueDate) - parseDueSortValue(b.dueDate);
+                        if (diff !== 0) return diff;
+                        return (a.sortOrder || 0) - (b.sortOrder || 0);
+                    });
                 }
 
                 return list;
@@ -1084,7 +1116,7 @@
             const startEditBalanceRow = (row) => {
                 setEditingBalanceId(row.id);
                 setBalanceDraftAmount(row.effectiveAmount);
-                setBalanceDraftDueDate(row.dueDate || '');
+                setBalanceDraftDueDate(normalizeDateInputValue(row.dueDate));
                 setBalanceDraftIsDebit(Boolean(row.isDebit));
                 setBalanceDraftDebitFrom(row.debitFrom || '');
                 setBalanceDraftNote(row.note || '');
@@ -1097,6 +1129,7 @@
             const saveBalanceRowEdit = async (row) => {
                 const numericDraft = Number(balanceDraftAmount);
                 const finalDraft = isNaN(numericDraft) ? 0 : numericDraft;
+                const cleanDueDate = normalizeDateInputValue(balanceDraftDueDate);
 
                 let baseList = Array.isArray(data.balanceRows) && data.balanceRows.length > 0
                     ? [...data.balanceRows]
@@ -1111,7 +1144,7 @@
                         kind: 'section_item',
                         refKey: row.refKey,
                         amount: null,
-                        dueDate: balanceDraftDueDate.trim(),
+                        dueDate: cleanDueDate,
                         isDebit: Boolean(balanceDraftIsDebit),
                         debitFrom: balanceDraftIsDebit ? balanceDraftDebitFrom.trim() : '',
                         active: row.active,
@@ -1138,7 +1171,7 @@
                     amount: row.kind === 'manual'
                         ? finalDraft
                         : (Math.abs(finalDraft - Number(row.computedAmount || 0)) > 0.001 ? finalDraft : null),
-                    dueDate: balanceDraftDueDate.trim(),
+                    dueDate: cleanDueDate,
                     isDebit: Boolean(balanceDraftIsDebit),
                     debitFrom: balanceDraftIsDebit ? balanceDraftDebitFrom.trim() : '',
                     active: row.active,
@@ -1184,7 +1217,7 @@
                         kind: row.kind,
                         refKey: row.refKey,
                         amount: row.kind === 'manual' ? Number(row.effectiveAmount || 0) : null,
-                        dueDate: row.dueDate || '',
+                        dueDate: normalizeDateInputValue(row.dueDate),
                         isDebit: Boolean(row.isDebit),
                         debitFrom: row.debitFrom || '',
                         active: !row.active,
@@ -1209,7 +1242,7 @@
                     kind: 'manual',
                     refKey: '',
                     amount: Number(newBalAmount || 0),
-                    dueDate: newBalDueDate.trim(),
+                    dueDate: normalizeDateInputValue(newBalDueDate),
                     isDebit: Boolean(newBalIsDebit),
                     debitFrom: newBalIsDebit ? newBalDebitFrom.trim() : '',
                     active: true,
@@ -1524,7 +1557,7 @@
 
                                 <input
                                     type="text"
-                                    placeholder="🔍 Filtrar por concepto, vto (ej. 30/11, 10/12), débito (deb prov, deb hipo) o nota..."
+                                    placeholder="🔍 Filtrar por concepto, vto (ej. 10/12), débito (deb prov, deb hipo) o nota..."
                                     value={searchTerm}
                                     onChange={e => setSearchTerm(e.target.value)}
                                     className="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
@@ -1535,7 +1568,9 @@
                                 <div className="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
                                     <div>
                                         <h3 className="font-bold text-slate-800 text-sm">Detalle de Balance, Vencimientos y Débitos</h3>
-                                        <p className="text-xs text-slate-500">Cada integrante nuevo aparece acá automáticamente. Tocá Editar para anotar vto y débito.</p>
+                                        <p className="text-xs text-slate-500">
+                                            {sortByDue ? 'Ordenados cronológicamente por fecha de vencimiento (sin vto al final).' : 'Orden manual / carga.'} Tocá Editar para elegir fecha en el calendario.
+                                        </p>
                                     </div>
                                     <span className="text-xs font-bold text-slate-600">{visibleBalanceRows.length} filas</span>
                                 </div>
@@ -1545,6 +1580,7 @@
                                         const isEditing = editingBalanceId === row.id;
                                         const isIncome = row.type === 'income';
                                         const isAmountLocked = row.kind === 'section_item';
+                                        const dueLabel = formatDueDateDisplay(row.dueDate);
                                         return (
                                             <div key={row.id} className={`p-4 transition ${!row.active ? 'opacity-50 bg-slate-50' : (isEditing ? 'bg-amber-50/70' : 'hover:bg-slate-50/70')}`}>
                                                 <div className="flex flex-wrap justify-between items-start gap-3">
@@ -1565,9 +1601,9 @@
                                                                 <span className={`text-[11px] px-2 py-0.5 rounded font-medium ${row.sourceBadge === 'A devolver a integrante' ? 'bg-amber-100 text-amber-900 font-bold' : 'bg-slate-100 text-slate-600'}`}>
                                                                     {row.sourceBadge}
                                                                 </span>
-                                                                {row.dueDate && (
+                                                                {dueLabel && (
                                                                     <span className="text-[11px] bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-bold">
-                                                                        vto {row.dueDate}
+                                                                        vto {dueLabel}
                                                                     </span>
                                                                 )}
                                                                 {row.isDebit && (
@@ -1636,14 +1672,28 @@
                                                             />
                                                         </div>
                                                         <div>
-                                                            <label className="block text-[11px] font-bold text-slate-600 mb-1">Vencimiento (ej. 10/12)</label>
-                                                            <input
-                                                                type="text"
-                                                                placeholder="ej: 10/12 o 2026-12-10"
-                                                                value={balanceDraftDueDate}
-                                                                onChange={e => setBalanceDraftDueDate(e.target.value)}
-                                                                className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"
-                                                            />
+                                                            <label htmlFor={`due_${row.id}`} className="block text-[11px] font-bold text-slate-600 mb-1">
+                                                                Fecha de vencimiento
+                                                            </label>
+                                                            <div className="flex items-center gap-1">
+                                                                <input
+                                                                    id={`due_${row.id}`}
+                                                                    type="date"
+                                                                    value={balanceDraftDueDate}
+                                                                    onChange={e => setBalanceDraftDueDate(e.target.value)}
+                                                                    className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white font-medium"
+                                                                />
+                                                                {balanceDraftDueDate && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setBalanceDraftDueDate('')}
+                                                                        className="text-[11px] bg-slate-200 hover:bg-slate-300 text-slate-700 px-2 py-2 rounded-lg font-bold"
+                                                                        title="Quitar vencimiento"
+                                                                    >
+                                                                        ✕
+                                                                    </button>
+                                                                )}
+                                                            </div>
                                                         </div>
                                                         <div className="flex items-center gap-2 pb-1.5">
                                                             <input
@@ -1725,11 +1775,10 @@
                                     <div>
                                         <label className="block text-xs font-medium text-slate-500 mb-1">Vencimiento</label>
                                         <input
-                                            type="text"
-                                            placeholder="ej: 15/12"
+                                            type="date"
                                             value={newBalDueDate}
                                             onChange={e => setNewBalDueDate(e.target.value)}
-                                            className="w-full border border-slate-300 rounded-lg p-2 text-sm"
+                                            className="w-full border border-slate-300 rounded-lg p-2 text-sm bg-white"
                                         />
                                     </div>
                                     <div>
