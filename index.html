@@ -68,12 +68,38 @@
             return n < 0 ? `-$${abs}` : `$${abs}`;
         };
 
+        const normalizeMembers = (rawMembers, expenses = [], balanceRows = [], superItems = []) => {
+            const base = Array.isArray(rawMembers) && rawMembers.length
+                ? rawMembers.map((m, i) => typeof m === 'string'
+                    ? { name: m.trim(), hasTaxStamp: true }
+                    : { name: String(m.name || `Integrante ${i+1}`).trim(), hasTaxStamp: m.hasTaxStamp !== false }
+                ).filter(m => m.name)
+                : [...DEFAULT_STATE.members];
+
+            const seen = new Set(base.map(m => m.name.toLowerCase()));
+            const extra = [];
+            const addIfMissing = (raw) => {
+                const clean = String(raw || '').trim();
+                if (clean && !seen.has(clean.toLowerCase())) {
+                    seen.add(clean.toLowerCase());
+                    extra.push({ name: clean, hasTaxStamp: true });
+                }
+            };
+            expenses.forEach(e => addIfMissing(e.member));
+            superItems.forEach(it => addIfMissing(it.member));
+            balanceRows
+                .filter(r => String(r.kind || '').toLowerCase() === 'member')
+                .forEach(r => addIfMissing(r.refKey || r.label));
+            return [...base, ...extra];
+        };
+
         function App() {
             const [data, setData] = useState(DEFAULT_STATE);
             const [loading, setLoading] = useState(true);
             const [saving, setSaving] = useState(false);
             const [activeView, setActiveView] = useState('summary');
             const [searchTerm, setSearchTerm] = useState('');
+            const [memberFilterInCard, setMemberFilterInCard] = useState('ALL');
 
             // Sueldo y fecha de cobro
             const [newSalary, setNewSalary] = useState('');
@@ -93,6 +119,7 @@
 
             // Balance
             const [sortByDue, setSortByDue] = useState(true);
+            const [showZeroMembers, setShowZeroMembers] = useState(true);
             const [editingBalanceId, setEditingBalanceId] = useState(null);
             const [balanceDraftAmount, setBalanceDraftAmount] = useState('');
             const [balanceDraftDueDate, setBalanceDraftDueDate] = useState('');
@@ -129,19 +156,14 @@
                             isRecurring: parseBool(e.isRecurring, false),
                             isNextMonth: parseBool(e.isNextMonth, false)
                         }));
-                        const members = Array.isArray(json.members) && json.members.length
-                            ? json.members.map((m, i) => typeof m === 'string' ? { name: m, hasTaxStamp: true } : { name: m.name || `Integrante ${i+1}`, hasTaxStamp: m.hasTaxStamp !== false })
-                            : DEFAULT_STATE.members;
-                        const cards = Array.isArray(json.cards) && json.cards.length
-                            ? json.cards.map(c => ({ name: String(c.name || '').trim(), isCredit: parseBool(c.isCredit, true) })).filter(c => c.name)
-                            : DEFAULT_STATE.cards;
+                        const superItems = Array.isArray(json.superItems) ? json.superItems : [];
                         const balanceRows = Array.isArray(json.balanceRows)
                             ? json.balanceRows.map((r, i) => ({
                                 ...r,
                                 id: String(r.id || `bal_${i}`),
                                 label: String(r.label || ''),
                                 type: r.type === 'income' ? 'income' : 'expense',
-                                kind: String(r.kind || 'manual'),
+                                kind: String(r.kind || 'manual').toLowerCase(),
                                 refKey: String(r.refKey || ''),
                                 amount: r.amount === '' || r.amount === null || r.amount === undefined ? null : Number(r.amount),
                                 dueDate: normalizeDateInputValue(r.dueDate),
@@ -152,9 +174,13 @@
                                 sortOrder: Number(r.sortOrder || i + 1)
                             }))
                             : [];
+                        const members = normalizeMembers(json.members, expenses, balanceRows, superItems);
+                        const cards = Array.isArray(json.cards) && json.cards.length
+                            ? json.cards.map(c => ({ name: String(c.name || '').trim(), isCredit: parseBool(c.isCredit, true) })).filter(c => c.name)
+                            : DEFAULT_STATE.cards;
                         const payDate = normalizeDateInputValue(json.payDate);
                         const salary = json.salary !== undefined ? Number(json.salary) : 0;
-                        setData({ salary, payDate, members, cards, expenses, balanceRows, superItems: json.superItems || [] });
+                        setData({ salary, payDate, members, cards, expenses, balanceRows, superItems });
                         setNewSalary(String(salary));
                         setNewPayDate(payDate);
                         if (members[0] && !selectedMember) setSelectedMember(members[0].name);
@@ -266,8 +292,16 @@
                 const cur = data.expenses.filter(e => e.section === c.name && !e.isNextMonth);
                 const subtotal = cur.reduce((s, e) => s + Number(e.amount || 0), 0);
                 const tax = c.isCredit ? cur.reduce((s, e) => s + itemTax(e), 0) : 0;
-                return { ...c, subtotal, tax, total: subtotal + tax, items: data.expenses.filter(e => e.section === c.name) };
-            }), [data.cards, data.expenses, creditMap, stampMap]);
+
+                const byMember = data.members.map(m => {
+                    const mItems = cur.filter(e => (e.member || primaryMember) === m.name);
+                    const mSub = mItems.reduce((s, e) => s + Number(e.amount || 0), 0);
+                    const mTax = c.isCredit ? mItems.reduce((s, e) => s + itemTax(e), 0) : 0;
+                    return { name: m.name, subtotal: mSub, tax: mTax, total: mSub + mTax, count: mItems.length };
+                });
+
+                return { ...c, subtotal, tax, total: subtotal + tax, byMember, items: data.expenses.filter(e => e.section === c.name) };
+            }), [data.cards, data.expenses, data.members, primaryMember, creditMap, stampMap]);
 
             const totalsByMember = useMemo(() => {
                 const map = Object.fromEntries(data.members.map(m => [m.name, 0]));
@@ -282,9 +316,12 @@
             const computedBalanceRows = useMemo(() => {
                 const saved = data.balanceRows || [];
                 const byId = new Map(saved.map(r => [String(r.id), r]));
+                const byRef = new Map(saved.filter(r => r.refKey).map(r => [`${r.kind}::${String(r.refKey).toLowerCase()}`, r]));
                 const rows = [];
                 const seenCards = new Set();
+                const seenMembers = new Set();
 
+                // 1) Filas manuales, tarjetas y miembros guardados
                 saved.filter(r => r.kind !== 'section_item' && !(r.kind === 'card' && isExcludedBalanceSection(r.refKey || r.label))).forEach(r => {
                     if (r.kind === 'manual') {
                         rows.push({ ...r, computedAmount: Number(r.amount || 0), effectiveAmount: Number(r.amount || 0), isOverridden: false, badge: 'Manual' });
@@ -292,22 +329,53 @@
                         const c = cardSummaries.find(x => x.name === r.refKey);
                         const comp = c ? c.total : 0;
                         const hasOv = r.amount !== null && r.amount !== undefined && !isNaN(Number(r.amount));
-                        seenCards.add(r.refKey);
+                        seenCards.add(String(r.refKey || r.label).toLowerCase());
                         rows.push({ ...r, label: r.label || r.refKey, type: 'expense', computedAmount: comp, effectiveAmount: hasOv ? Number(r.amount) : comp, isOverridden: hasOv && Math.abs(Number(r.amount) - comp) > 0.001, badge: 'Tarjeta' });
-                    } else {
-                        const net = totalsByMember[r.refKey] || 0;
+                    } else if (r.kind === 'member') {
+                        const refName = r.refKey || r.label;
+                        const net = totalsByMember[refName] || 0;
                         const comp = Math.abs(net);
                         const hasOv = r.amount !== null && r.amount !== undefined && !isNaN(Number(r.amount));
-                        rows.push({ ...r, label: r.label || r.refKey, type: net >= 0 ? 'income' : 'expense', computedAmount: comp, effectiveAmount: hasOv ? Number(r.amount) : comp, isOverridden: hasOv && Math.abs(Number(r.amount) - comp) > 0.001, badge: net >= 0 ? 'A cobrar' : 'A devolver' });
+                        seenMembers.add(String(refName).toLowerCase());
+                        rows.push({ ...r, label: r.label || refName, refKey: refName, type: net >= 0 ? 'income' : 'expense', computedAmount: comp, effectiveAmount: hasOv ? Number(r.amount) : comp, isOverridden: hasOv && Math.abs(Number(r.amount) - comp) > 0.001, badge: net >= 0 ? 'A cobrar' : 'A devolver' });
                     }
                 });
 
+                // 2) Tarjetas faltantes
                 cardSummaries.forEach(c => {
-                    if (!isExcludedBalanceSection(c.name) && !seenCards.has(c.name)) {
+                    if (!isExcludedBalanceSection(c.name) && !seenCards.has(c.name.toLowerCase())) {
                         rows.push({ id: `bal_card_${c.name}`, label: c.name, type: 'expense', kind: 'card', refKey: c.name, amount: null, dueDate: '', isDebit: false, debitFrom: '', active: true, computedAmount: c.total, effectiveAmount: c.total, isOverridden: false, badge: 'Tarjeta' });
                     }
                 });
 
+                // 3) Todos los integrantes faltantes (Juani, Lolo, NX, Carolina, etc.)
+                data.members.forEach(m => {
+                    const key = m.name.toLowerCase();
+                    if (m.name === primaryMember || seenMembers.has(key)) return;
+                    const meta = byRef.get(`member::${key}`);
+                    const net = totalsByMember[m.name] || 0;
+                    const comp = Math.abs(net);
+                    const hasOv = meta && meta.amount !== null && meta.amount !== undefined && !isNaN(Number(meta.amount));
+                    rows.push({
+                        id: meta?.id || `bal_member_${m.name}`,
+                        label: meta?.label || m.name,
+                        type: net >= 0 ? 'income' : 'expense',
+                        kind: 'member',
+                        refKey: m.name,
+                        amount: hasOv ? Number(meta.amount) : null,
+                        dueDate: meta?.dueDate || '',
+                        isDebit: meta ? parseBool(meta.isDebit, false) : false,
+                        debitFrom: meta?.debitFrom || '',
+                        active: meta ? parseBool(meta.active, true) : true,
+                        note: meta?.note || '',
+                        computedAmount: comp,
+                        effectiveAmount: hasOv ? Number(meta.amount) : comp,
+                        isOverridden: hasOv && Math.abs(Number(meta.amount) - comp) > 0.001,
+                        badge: net >= 0 ? 'A cobrar' : 'A devolver'
+                    });
+                });
+
+                // 4) Ítems de Impuestos / Otros
                 data.expenses.filter(e => !e.isNextMonth && isExcludedBalanceSection(e.section) && !(isOtrosSection(e.section) && e.member !== primaryMember)).forEach(exp => {
                     const tot = itemTotal(exp);
                     const comp = Math.abs(tot);
@@ -335,7 +403,7 @@
 
                 if (sortByDue) rows.sort((a, b) => parseDueSortValue(a.dueDate) - parseDueSortValue(b.dueDate));
                 return rows;
-            }, [data.balanceRows, data.expenses, cardSummaries, totalsByMember, primaryMember, sortByDue, creditMap, stampMap]);
+            }, [data.balanceRows, data.expenses, data.members, cardSummaries, totalsByMember, primaryMember, sortByDue, creditMap, stampMap]);
 
             const startEditBalanceRow = (row) => {
                 setEditingBalanceId(row.id);
@@ -424,6 +492,16 @@
             const remainingSalary = Number(data.salary || 0) - primarySpend;
             const dailyAvailable = remainingSalary / daysRemaining;
 
+            const visibleBalanceRows = computedBalanceRows.filter(r => {
+                if (searchTerm.trim() && !r.label.toLowerCase().includes(searchTerm.toLowerCase())) return false;
+                if (!showZeroMembers && r.kind === 'member' && !r.isOverridden && Number(r.effectiveAmount || 0) === 0) return false;
+                return true;
+            });
+
+            const filteredCardItems = activeCardObj
+                ? activeCardObj.items.filter(e => memberFilterInCard === 'ALL' || (e.member || primaryMember) === memberFilterInCard)
+                : [];
+
             return (
                 <div className="max-w-5xl mx-auto p-4 md:p-6 pb-24">
                     <header className="mb-5 bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap justify-between items-center gap-3">
@@ -441,7 +519,7 @@
                         <button onClick={() => setActiveView('summary')} className={`px-4 py-2 rounded-lg text-xs font-bold ${activeView === 'summary' ? 'bg-indigo-600 text-white' : 'bg-slate-100'}`}>📊 Resumen</button>
                         <button onClick={() => setActiveView('balance')} className={`px-4 py-2 rounded-lg text-xs font-bold ${activeView === 'balance' ? 'bg-emerald-700 text-white' : 'bg-emerald-50 text-emerald-900 border border-emerald-200'}`}>🧮 Balance ({formatMoney(balanceStats.inc - balanceStats.exp)})</button>
                         {cardSummaries.map(c => (
-                            <button key={c.name} onClick={() => { setActiveView(c.name); setEditingId(null); }} className={`px-3 py-2 rounded-lg text-xs font-bold ${activeView === c.name ? 'bg-indigo-600 text-white' : 'bg-slate-100'}`}>
+                            <button key={c.name} onClick={() => { setActiveView(c.name); setEditingId(null); setMemberFilterInCard('ALL'); }} className={`px-3 py-2 rounded-lg text-xs font-bold ${activeView === c.name ? 'bg-indigo-600 text-white' : 'bg-slate-100'}`}>
                                 💳 {c.name} ({formatMoney(c.total)})
                             </button>
                         ))}
@@ -496,15 +574,16 @@
                     {activeView === 'balance' && (
                         <div className="space-y-4">
                             <div className="bg-white p-4 rounded-xl shadow-sm border border-emerald-200 flex flex-wrap justify-between items-center gap-3">
-                                <div className="flex items-center gap-3">
+                                <div className="flex flex-wrap items-center gap-3">
                                     <input type="text" placeholder="Buscar en Balance..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} className="border rounded-lg px-3 py-1.5 text-sm" />
                                     <label className="text-xs font-bold flex items-center gap-1"><input type="checkbox" checked={sortByDue} onChange={e => setSortByDue(e.target.checked)} /> Ordenar por vto</label>
+                                    <label className="text-xs font-bold flex items-center gap-1"><input type="checkbox" checked={showZeroMembers} onChange={e => setShowZeroMembers(e.target.checked)} /> Integrantes en $0</label>
                                 </div>
                                 <button type="button" onClick={handleStartNewBalanceMonth} className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-4 py-2 rounded-lg">🧮 Cerrar / Nuevo Mes Balance</button>
                             </div>
 
                             <div className="bg-white rounded-xl shadow-sm border border-slate-200 divide-y divide-slate-100">
-                                {computedBalanceRows.filter(r => !searchTerm.trim() || r.label.toLowerCase().includes(searchTerm.toLowerCase())).map(row => {
+                                {visibleBalanceRows.map(row => {
                                     const isEditing = editingBalanceId === row.id;
                                     return (
                                         <div key={row.id} className="p-4">
@@ -558,6 +637,36 @@
 
                     {activeCardObj && (
                         <div className="space-y-4">
+                            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                                <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
+                                    <h2 className="text-sm font-bold text-slate-800">Totales por integrante en {activeCardObj.name}</h2>
+                                    <div className="text-xs text-slate-500">
+                                        Subtotal: <b>{formatMoney(activeCardObj.subtotal)}</b>
+                                        {activeCardObj.isCredit ? ` · Sellos: ${formatMoney(activeCardObj.tax)}` : ''}
+                                        {' · '}Total: <b>{formatMoney(activeCardObj.total)}</b>
+                                    </div>
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setMemberFilterInCard('ALL')}
+                                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${memberFilterInCard === 'ALL' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'}`}
+                                    >
+                                        Todos ({formatMoney(activeCardObj.total)})
+                                    </button>
+                                    {activeCardObj.byMember.map(m => (
+                                        <button
+                                            key={m.name}
+                                            type="button"
+                                            onClick={() => setMemberFilterInCard(m.name)}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${memberFilterInCard === m.name ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-indigo-50/60 text-indigo-950 border-indigo-200'}`}
+                                        >
+                                            {m.name}: {formatMoney(m.total)}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
                             <form onSubmit={handleSaveExpense} className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-3">
                                 <input type="number" step="any" required placeholder="Monto" value={amount} onChange={e => setAmount(e.target.value)} className="border rounded-lg p-2 text-sm" />
                                 <input type="text" placeholder="Detalle" value={description} onChange={e => setDescription(e.target.value)} className="border rounded-lg p-2 text-sm" />
@@ -580,7 +689,7 @@
                             </form>
 
                             <div className="bg-white rounded-xl shadow-sm border border-slate-200 divide-y divide-slate-100">
-                                {activeCardObj.items.map(exp => (
+                                {filteredCardItems.map(exp => (
                                     <div key={exp.id} className="p-3.5 flex flex-wrap justify-between items-center gap-2">
                                         <div>
                                             <div className="font-bold text-sm">{exp.description || activeCardObj.name}</div>
