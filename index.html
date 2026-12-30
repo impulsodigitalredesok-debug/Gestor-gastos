@@ -122,6 +122,7 @@
             const [showZeroMembers, setShowZeroMembers] = useState(true);
             const [editingBalanceId, setEditingBalanceId] = useState(null);
             const [balanceDraftAmount, setBalanceDraftAmount] = useState('');
+            const [balanceDraftType, setBalanceDraftType] = useState('expense');
             const [balanceDraftDueDate, setBalanceDraftDueDate] = useState('');
             const [balanceDraftIsDebit, setBalanceDraftIsDebit] = useState(false);
             const [balanceDraftDebitFrom, setBalanceDraftDebitFrom] = useState('');
@@ -324,27 +325,75 @@
                 // 1) Filas manuales, tarjetas y miembros guardados
                 saved.filter(r => r.kind !== 'section_item' && !(r.kind === 'card' && isExcludedBalanceSection(r.refKey || r.label))).forEach(r => {
                     if (r.kind === 'manual') {
-                        rows.push({ ...r, computedAmount: Number(r.amount || 0), effectiveAmount: Number(r.amount || 0), isOverridden: false, badge: 'Manual' });
+                        rows.push({
+                            ...r,
+                            computedType: r.type,
+                            computedAmount: Number(r.amount || 0),
+                            effectiveAmount: Number(r.amount || 0),
+                            isOverridden: false,
+                            badge: 'Manual'
+                        });
                     } else if (r.kind === 'card') {
                         const c = cardSummaries.find(x => x.name === r.refKey);
                         const comp = c ? c.total : 0;
-                        const hasOv = r.amount !== null && r.amount !== undefined && !isNaN(Number(r.amount));
+                        const compType = 'expense';
+                        const hasAmtOv = r.amount !== null && r.amount !== undefined && !isNaN(Number(r.amount));
+                        const effType = r.type === 'income' || r.type === 'expense' ? r.type : compType;
+                        const isOv = (hasAmtOv && Math.abs(Number(r.amount) - comp) > 0.001) || (effType !== compType);
                         seenCards.add(String(r.refKey || r.label).toLowerCase());
-                        rows.push({ ...r, label: r.label || r.refKey, type: 'expense', computedAmount: comp, effectiveAmount: hasOv ? Number(r.amount) : comp, isOverridden: hasOv && Math.abs(Number(r.amount) - comp) > 0.001, badge: 'Tarjeta' });
+                        rows.push({
+                            ...r,
+                            label: r.label || r.refKey,
+                            type: effType,
+                            computedType: compType,
+                            computedAmount: comp,
+                            effectiveAmount: hasAmtOv ? Number(r.amount) : comp,
+                            isOverridden: isOv,
+                            badge: 'Tarjeta'
+                        });
                     } else if (r.kind === 'member') {
                         const refName = r.refKey || r.label;
                         const net = totalsByMember[refName] || 0;
                         const comp = Math.abs(net);
-                        const hasOv = r.amount !== null && r.amount !== undefined && !isNaN(Number(r.amount));
+                        const compType = net >= 0 ? 'income' : 'expense';
+                        const hasAmtOv = r.amount !== null && r.amount !== undefined && !isNaN(Number(r.amount));
+                        const effType = r.type === 'income' || r.type === 'expense' ? r.type : compType;
+                        const isOv = (hasAmtOv && Math.abs(Number(r.amount) - comp) > 0.001) || (effType !== compType);
                         seenMembers.add(String(refName).toLowerCase());
-                        rows.push({ ...r, label: r.label || refName, refKey: refName, type: net >= 0 ? 'income' : 'expense', computedAmount: comp, effectiveAmount: hasOv ? Number(r.amount) : comp, isOverridden: hasOv && Math.abs(Number(r.amount) - comp) > 0.001, badge: net >= 0 ? 'A cobrar' : 'A devolver' });
+                        rows.push({
+                            ...r,
+                            label: r.label || refName,
+                            refKey: refName,
+                            type: effType,
+                            computedType: compType,
+                            computedAmount: comp,
+                            effectiveAmount: hasAmtOv ? Number(r.amount) : comp,
+                            isOverridden: isOv,
+                            badge: effType === 'income' ? 'A cobrar' : 'A devolver'
+                        });
                     }
                 });
 
                 // 2) Tarjetas faltantes
                 cardSummaries.forEach(c => {
                     if (!isExcludedBalanceSection(c.name) && !seenCards.has(c.name.toLowerCase())) {
-                        rows.push({ id: `bal_card_${c.name}`, label: c.name, type: 'expense', kind: 'card', refKey: c.name, amount: null, dueDate: '', isDebit: false, debitFrom: '', active: true, computedAmount: c.total, effectiveAmount: c.total, isOverridden: false, badge: 'Tarjeta' });
+                        rows.push({
+                            id: `bal_card_${c.name}`,
+                            label: c.name,
+                            type: 'expense',
+                            computedType: 'expense',
+                            kind: 'card',
+                            refKey: c.name,
+                            amount: null,
+                            dueDate: '',
+                            isDebit: false,
+                            debitFrom: '',
+                            active: true,
+                            computedAmount: c.total,
+                            effectiveAmount: c.total,
+                            isOverridden: false,
+                            badge: 'Tarjeta'
+                        });
                     }
                 });
 
@@ -355,23 +404,27 @@
                     const meta = byRef.get(`member::${key}`);
                     const net = totalsByMember[m.name] || 0;
                     const comp = Math.abs(net);
-                    const hasOv = meta && meta.amount !== null && meta.amount !== undefined && !isNaN(Number(meta.amount));
+                    const compType = net >= 0 ? 'income' : 'expense';
+                    const hasAmtOv = meta && meta.amount !== null && meta.amount !== undefined && !isNaN(Number(meta.amount));
+                    const effType = meta && (meta.type === 'income' || meta.type === 'expense') ? meta.type : compType;
+                    const isOv = (hasAmtOv && Math.abs(Number(meta.amount) - comp) > 0.001) || (effType !== compType);
                     rows.push({
                         id: meta?.id || `bal_member_${m.name}`,
                         label: meta?.label || m.name,
-                        type: net >= 0 ? 'income' : 'expense',
+                        type: effType,
+                        computedType: compType,
                         kind: 'member',
                         refKey: m.name,
-                        amount: hasOv ? Number(meta.amount) : null,
+                        amount: hasAmtOv ? Number(meta.amount) : null,
                         dueDate: meta?.dueDate || '',
                         isDebit: meta ? parseBool(meta.isDebit, false) : false,
                         debitFrom: meta?.debitFrom || '',
                         active: meta ? parseBool(meta.active, true) : true,
                         note: meta?.note || '',
                         computedAmount: comp,
-                        effectiveAmount: hasOv ? Number(meta.amount) : comp,
-                        isOverridden: hasOv && Math.abs(Number(meta.amount) - comp) > 0.001,
-                        badge: net >= 0 ? 'A cobrar' : 'A devolver'
+                        effectiveAmount: hasAmtOv ? Number(meta.amount) : comp,
+                        isOverridden: isOv,
+                        badge: effType === 'income' ? 'A cobrar' : 'A devolver'
                     });
                 });
 
@@ -379,24 +432,28 @@
                 data.expenses.filter(e => !e.isNextMonth && isExcludedBalanceSection(e.section) && !(isOtrosSection(e.section) && e.member !== primaryMember)).forEach(exp => {
                     const tot = itemTotal(exp);
                     const comp = Math.abs(tot);
+                    const compType = tot < 0 ? 'income' : 'expense';
                     const rowId = `bal_sec_${exp.id}`;
                     const meta = byId.get(rowId);
-                    const hasOv = meta && meta.amount !== null && meta.amount !== undefined && !isNaN(Number(meta.amount));
+                    const hasAmtOv = meta && meta.amount !== null && meta.amount !== undefined && !isNaN(Number(meta.amount));
+                    const effType = meta && (meta.type === 'income' || meta.type === 'expense') ? meta.type : compType;
+                    const isOv = (hasAmtOv && Math.abs(Number(meta.amount) - comp) > 0.001) || (effType !== compType);
                     rows.push({
                         id: rowId,
                         label: meta?.label || exp.description || exp.section,
-                        type: tot < 0 ? 'income' : 'expense',
+                        type: effType,
+                        computedType: compType,
                         kind: 'section_item',
                         refKey: String(exp.id),
-                        amount: hasOv ? Number(meta.amount) : null,
+                        amount: hasAmtOv ? Number(meta.amount) : null,
                         dueDate: meta?.dueDate || '',
                         isDebit: meta ? parseBool(meta.isDebit, false) : false,
                         debitFrom: meta?.debitFrom || '',
                         active: meta ? parseBool(meta.active, true) : true,
                         note: meta?.note || `${exp.section} · ${exp.member}`,
                         computedAmount: comp,
-                        effectiveAmount: hasOv ? Number(meta.amount) : comp,
-                        isOverridden: hasOv && Math.abs(Number(meta.amount) - comp) > 0.001,
+                        effectiveAmount: hasAmtOv ? Number(meta.amount) : comp,
+                        isOverridden: isOv,
                         badge: exp.section
                     });
                 });
@@ -408,6 +465,7 @@
             const startEditBalanceRow = (row) => {
                 setEditingBalanceId(row.id);
                 setBalanceDraftAmount(row.effectiveAmount);
+                setBalanceDraftType(row.type === 'income' ? 'income' : 'expense');
                 setBalanceDraftDueDate(normalizeDateInputValue(row.dueDate));
                 setBalanceDraftIsDebit(Boolean(row.isDebit));
                 setBalanceDraftDebitFrom(row.debitFrom || '');
@@ -422,7 +480,7 @@
                 const updated = {
                     id: row.id,
                     label: row.label,
-                    type: row.type,
+                    type: balanceDraftType === 'income' ? 'income' : 'expense',
                     kind: row.kind,
                     refKey: row.refKey || '',
                     amount: savedAmount,
@@ -439,7 +497,7 @@
             };
 
             const resetBalanceOverride = async (row) => {
-                const next = (data.balanceRows || []).map(r => r.id === row.id ? { ...r, amount: null } : r);
+                const next = (data.balanceRows || []).map(r => r.id === row.id ? { ...r, amount: null, type: row.computedType } : r);
                 await persistBalanceRows(next);
             };
 
@@ -594,7 +652,7 @@
                                                     <span className="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded">{row.badge}</span>
                                                     {row.dueDate && <span className="text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-bold">vto {formatDueDateDisplay(row.dueDate)}</span>}
                                                     {row.isDebit && <span className="text-xs bg-amber-100 text-amber-900 px-2 py-0.5 rounded font-bold">Débito {row.debitFrom}</span>}
-                                                    {row.isOverridden && <span className="text-[11px] bg-purple-100 text-purple-800 px-2 py-0.5 rounded font-bold">Ajustado (Auto: {formatMoney(row.computedAmount)})</span>}
+                                                    {row.isOverridden && <span className="text-[11px] bg-purple-100 text-purple-800 px-2 py-0.5 rounded font-bold">Ajustado (Auto: {row.computedType === 'income' ? '+' : '-'}{formatMoney(row.computedAmount)})</span>}
                                                 </div>
                                                 <div className="flex items-center gap-2">
                                                     <span className={`font-extrabold ${row.type === 'income' ? 'text-emerald-700' : 'text-rose-700'}`}>{formatMoney(row.effectiveAmount)}</span>
@@ -603,7 +661,18 @@
                                                 </div>
                                             </div>
                                             {isEditing && (
-                                                <div className="mt-3 pt-3 border-t grid grid-cols-1 sm:grid-cols-5 gap-2 items-end">
+                                                <div className="mt-3 pt-3 border-t grid grid-cols-1 sm:grid-cols-6 gap-2 items-end">
+                                                    <div>
+                                                        <label className="block text-[11px] font-bold mb-1">Tipo</label>
+                                                        <select
+                                                            value={balanceDraftType}
+                                                            onChange={e => setBalanceDraftType(e.target.value)}
+                                                            className="border rounded-lg p-2 text-xs w-full bg-white font-semibold"
+                                                        >
+                                                            <option value="income">+ A cobrar / Ingreso</option>
+                                                            <option value="expense">- A devolver / Egreso</option>
+                                                        </select>
+                                                    </div>
                                                     <div>
                                                         <label className="block text-[11px] font-bold mb-1">Monto ($)</label>
                                                         <input type="number" step="any" value={balanceDraftAmount} onChange={e => setBalanceDraftAmount(e.target.value)} className="border rounded-lg p-2 text-xs w-full font-semibold" />
