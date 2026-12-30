@@ -100,6 +100,7 @@
             const [activeView, setActiveView] = useState('summary');
             const [searchTerm, setSearchTerm] = useState('');
             const [memberFilterInCard, setMemberFilterInCard] = useState('ALL');
+            const [selectedSummaryMember, setSelectedSummaryMember] = useState(null);
 
             // Sueldo y fecha de cobro
             const [newSalary, setNewSalary] = useState('');
@@ -322,7 +323,6 @@
                 const seenCards = new Set();
                 const seenMembers = new Set();
 
-                // 1) Filas manuales, tarjetas y miembros guardados
                 saved.filter(r => r.kind !== 'section_item' && !(r.kind === 'card' && isExcludedBalanceSection(r.refKey || r.label))).forEach(r => {
                     if (r.kind === 'manual') {
                         rows.push({
@@ -374,7 +374,6 @@
                     }
                 });
 
-                // 2) Tarjetas faltantes
                 cardSummaries.forEach(c => {
                     if (!isExcludedBalanceSection(c.name) && !seenCards.has(c.name.toLowerCase())) {
                         rows.push({
@@ -397,7 +396,6 @@
                     }
                 });
 
-                // 3) Todos los integrantes faltantes (Juani, Lolo, NX, Carolina, etc.)
                 data.members.forEach(m => {
                     const key = m.name.toLowerCase();
                     if (m.name === primaryMember || seenMembers.has(key)) return;
@@ -428,7 +426,6 @@
                     });
                 });
 
-                // 4) Ítems de Impuestos / Otros
                 data.expenses.filter(e => !e.isNextMonth && isExcludedBalanceSection(e.section) && !(isOtrosSection(e.section) && e.member !== primaryMember)).forEach(exp => {
                     const tot = itemTotal(exp);
                     const comp = Math.abs(tot);
@@ -618,13 +615,61 @@
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {data.members.map(m => (
-                                    <div key={m.name} className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex justify-between items-center">
-                                        <span className="font-bold text-sm">{m.name}</span>
-                                        <span className="font-extrabold text-indigo-700">{formatMoney(totalsByMember[m.name] || 0)}</span>
+                            <div className="space-y-3">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    {data.members.map(m => {
+                                        const isSelected = selectedSummaryMember === m.name;
+                                        return (
+                                            <button
+                                                key={m.name}
+                                                type="button"
+                                                onClick={() => setSelectedSummaryMember(isSelected ? null : m.name)}
+                                                className={`bg-white p-4 rounded-xl shadow-sm border flex justify-between items-center text-left transition ${isSelected ? 'border-indigo-600 ring-2 ring-indigo-200' : 'border-slate-200 hover:border-indigo-300'}`}
+                                            >
+                                                <span className="font-bold text-sm">{m.name}</span>
+                                                <span className="font-extrabold text-indigo-700">{formatMoney(totalsByMember[m.name] || 0)}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                {selectedSummaryMember && (
+                                    <div className="bg-white rounded-xl shadow-sm border border-indigo-200 divide-y divide-slate-100">
+                                        <div className="p-3.5 bg-indigo-50/70 flex justify-between items-center rounded-t-xl">
+                                            <span className="text-sm font-bold text-indigo-950">Operaciones de {selectedSummaryMember}</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setSelectedSummaryMember(null)}
+                                                className="text-xs font-bold text-indigo-700 hover:underline"
+                                            >
+                                                Cerrar
+                                            </button>
+                                        </div>
+                                        {data.expenses
+                                            .filter(e => (e.member || primaryMember) === selectedSummaryMember)
+                                            .map(exp => (
+                                                <div key={exp.id} className="p-3.5 flex flex-wrap justify-between items-center gap-2">
+                                                    <div>
+                                                        <div className="font-bold text-sm">{exp.description || exp.section}</div>
+                                                        <div className="text-xs text-slate-500">
+                                                            {exp.section} · {formatDueDateDisplay(exp.date)}
+                                                            {exp.totalInstallments > 1 ? ` · Cuota ${exp.currentInstallment}/${exp.totalInstallments}` : ''}
+                                                            {exp.isRecurring ? ' · Fijo' : ''}
+                                                            {exp.isNextMonth ? ' · Próximo mes' : ''}
+                                                        </div>
+                                                    </div>
+                                                    <span className="font-extrabold text-sm">
+                                                        {isOtrosSection(exp.section) && selectedSummaryMember !== primaryMember
+                                                            ? formatMoney(-itemTotal(exp))
+                                                            : formatMoney(itemTotal(exp))}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        {data.expenses.filter(e => (e.member || primaryMember) === selectedSummaryMember).length === 0 && (
+                                            <div className="p-4 text-xs text-slate-500">Sin operaciones registradas.</div>
+                                        )}
                                     </div>
-                                ))}
+                                )}
                             </div>
                         </div>
                     )}
