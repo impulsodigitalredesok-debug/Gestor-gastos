@@ -45,7 +45,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- React 18 & ReactDOM (cdnjs) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react.production.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <!-- Babel (cdnjs) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.5/babel.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
@@ -581,7 +581,7 @@
             };
 
             const handleStartNewMonth = async () => {
-                const msg = "¡Atención!\n\nAl arrancar un nuevo mes:\n- Los gastos y reintegros marcados para 'Próximo mes' pasarán a ser movimientos activos de este mes.\n- Las cuotas avanzarán 1 cuota (ej: 1 de 3 -> 2 de 3) y las finalizadas se borrarán.\n- Los Gastos Fijos se mantendrán.\n- Los movimientos comunes de 1 pago del mes actual se borrarán.\n- En Balance se pondrán en $0 los montos manuales variables (manteniendo nombres, vencimientos y débitos).\n\n¿Deseas continuar?";
+                const msg = "¡Atención!\n\nAl arrancar un nuevo mes (solo consumos/tarjetas):\n- Los gastos y reintegros marcados para 'Próximo mes' pasarán a ser movimientos activos de este mes.\n- Las cuotas avanzarán 1 cuota (ej: 1 de 3 -> 2 de 3) y las finalizadas se borrarán.\n- Los Gastos Fijos se mantendrán.\n- Los movimientos comunes de 1 pago del mes actual se borrarán.\n- El Balance NO se modifica (seguirá con tus vencimientos y montos actuales hasta que uses 'Cerrar Balance').\n\n¿Deseas continuar?";
                 if (!window.confirm(msg)) return;
 
                 setSaving(true);
@@ -590,16 +590,36 @@
                         method: 'POST',
                         mode: 'no-cors',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ action: "newMonth", resetBalanceAmounts: true })
+                        body: JSON.stringify({ action: "newMonth", resetBalanceAmounts: false })
                     });
                     await new Promise(resolve => setTimeout(resolve, 1000));
-                    alert("¡Nuevo mes iniciado con éxito!");
+                    alert("¡Nuevo mes de consumos iniciado! El Balance se mantuvo intacto.");
                     await fetchData();
                 } catch (err) {
                     alert("Error al renovar el mes.");
                 } finally {
                     setSaving(false);
                 }
+            };
+
+            const handleStartNewBalanceMonth = async () => {
+                const msg = "¡Atención!\n\nAl arrancar un nuevo mes de Balance:\n- Se pondrán en $0 los montos manuales de Balance (conservando nombres, fechas de vencimiento y débitos).\n- Las filas automáticas de tarjetas e integrantes tomarán los montos activos actuales del mes.\n\n¿Deseas continuar?";
+                if (!window.confirm(msg)) return;
+
+                const baseList = Array.isArray(data.balanceRows) && data.balanceRows.length > 0
+                    ? data.balanceRows
+                    : DEFAULT_BALANCE_SEED;
+
+                const nextRows = baseList.map(r => {
+                    if (r.kind === 'manual') {
+                        return { ...r, amount: 0 };
+                    }
+                    return { ...r, amount: null };
+                });
+
+                setEditingBalanceId(null);
+                await persistBalanceRows(nextRows);
+                alert("¡Nuevo mes de Balance iniciado! Se aplicaron los montos activos actuales.");
             };
 
             const handleSaveSalaryForm = (e) => {
@@ -1499,6 +1519,23 @@
 
                     {activeView === 'balance' && (
                         <div className="space-y-6">
+                            <div className="bg-white p-4 rounded-xl shadow-sm border border-emerald-200 flex flex-wrap justify-between items-center gap-3">
+                                <div>
+                                    <h2 className="text-sm font-bold text-emerald-950">Ciclo independiente de Balance</h2>
+                                    <p className="text-xs text-slate-500">
+                                        El botón <strong>Arrancar Nuevo Mes</strong> de arriba no toca este Balance. Usá este botón cuando quieras iniciar un nuevo mes de Balance y tomar los consumos activos.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={saving}
+                                    onClick={handleStartNewBalanceMonth}
+                                    className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-4 py-2.5 rounded-lg transition shadow-sm disabled:opacity-50"
+                                >
+                                    🧮 Cerrar / Nuevo Mes Balance
+                                </button>
+                            </div>
+
                             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
                                 <div className="bg-emerald-600 text-white p-4 rounded-xl shadow">
                                     <span className="text-[11px] font-bold uppercase opacity-80">Total + (Cuentas / Cobros)</span>
