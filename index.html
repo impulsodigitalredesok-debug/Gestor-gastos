@@ -97,8 +97,12 @@
             const [data, setData] = useState(DEFAULT_STATE);
             const [loading, setLoading] = useState(true);
             const [saving, setSaving] = useState(false);
+            const [saveSuccess, setSaveSuccess] = useState(false);
             const [activeView, setActiveView] = useState('summary');
             const [searchTerm, setSearchTerm] = useState('');
+            const [cardSearchTerm, setCardSearchTerm] = useState('');
+            const [cardDateFrom, setCardDateFrom] = useState('');
+            const [cardDateTo, setCardDateTo] = useState('');
             const [memberFilterInCard, setMemberFilterInCard] = useState('ALL');
             const [selectedSummaryMember, setSelectedSummaryMember] = useState(null);
             const [checkedSummaryIds, setCheckedSummaryIds] = useState([]);
@@ -136,6 +140,11 @@
             const [newBalDueDate, setNewBalDueDate] = useState('');
             const [newBalIsDebit, setNewBalIsDebit] = useState(false);
             const [newBalDebitFrom, setNewBalDebitFrom] = useState('');
+
+            const flashSaved = () => {
+                setSaveSuccess(true);
+                setTimeout(() => setSaveSuccess(false), 1800);
+            };
 
             useEffect(() => {
                 document.getElementById('root').dataset.mounted = '1';
@@ -204,6 +213,7 @@
                     });
                     await new Promise(r => setTimeout(r, 700));
                     await fetchData();
+                    flashSaved();
                 } finally {
                     setSaving(false);
                 }
@@ -231,7 +241,7 @@
                     currentInstallment: isInstallment ? Number(currentInstallment || 1) : 1,
                     totalInstallments: isInstallment ? Number(totalInstallments || 1) : 1,
                     isRecurring: Boolean(isRecurring),
-                    date: expenseDate,
+                    date: expenseDate || new Date().toISOString().split('T')[0],
                     isNextMonth: Boolean(isNextMonth)
                 };
                 await postAction({ action: editingId ? 'editExpense' : 'addExpense', expense: exp });
@@ -273,6 +283,7 @@
                     });
                     setData(prev => ({ ...prev, balanceRows: nextRows }));
                     await new Promise(r => setTimeout(r, 400));
+                    flashSaved();
                 } finally {
                     setSaving(false);
                 }
@@ -555,7 +566,23 @@
             });
 
             const filteredCardItems = activeCardObj
-                ? activeCardObj.items.filter(e => memberFilterInCard === 'ALL' || (e.member || primaryMember) === memberFilterInCard)
+                ? activeCardObj.items.filter(e => {
+                    if (memberFilterInCard !== 'ALL' && (e.member || primaryMember) !== memberFilterInCard) return false;
+                    const q = cardSearchTerm.trim().toLowerCase();
+                    const expDateNorm = normalizeDateInputValue(e.date);
+                    const expDateDisp = formatDueDateDisplay(e.date).toLowerCase();
+                    if (q) {
+                        const matchText =
+                            (e.description || '').toLowerCase().includes(q) ||
+                            (e.member || '').toLowerCase().includes(q) ||
+                            expDateDisp.includes(q) ||
+                            expDateNorm.includes(q);
+                        if (!matchText) return false;
+                    }
+                    if (cardDateFrom && (!expDateNorm || expDateNorm < cardDateFrom)) return false;
+                    if (cardDateTo && (!expDateNorm || expDateNorm > cardDateTo)) return false;
+                    return true;
+                })
                 : [];
 
             const summaryMemberItems = selectedSummaryMember
@@ -573,16 +600,31 @@
                 setCheckedSummaryIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
             };
 
+            const Spinner = () => (
+                <svg className="animate-spin h-4 w-4 text-current inline-block mr-1.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                </svg>
+            );
+
             return (
                 <div className="max-w-5xl mx-auto p-4 md:p-6 pb-24">
+                    {(saving || saveSuccess) && (
+                        <div className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl shadow-lg text-xs font-bold flex items-center gap-2 transition-all ${saving ? 'bg-slate-900 text-white animate-pulse' : 'bg-emerald-600 text-white'}`}>
+                            {saving ? <><Spinner /> Guardando cambios...</> : <>✅ ¡Guardado!</>}
+                        </div>
+                    )}
+
                     <header className="mb-5 bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap justify-between items-center gap-3">
                         <div>
                             <h1 className="text-xl font-bold text-slate-900">Gestor de Gastos y Tarjetas</h1>
-                            <p className="text-xs text-slate-500">{saving ? 'Guardando...' : 'Sincronizado'}</p>
+                            <p className={`text-xs font-medium ${saving ? 'text-indigo-600' : saveSuccess ? 'text-emerald-600' : 'text-slate-500'}`}>
+                                {saving ? 'Guardando y sincronizando...' : saveSuccess ? '¡Cambios guardados!' : 'Sincronizado'}
+                            </p>
                         </div>
                         <div className="flex gap-2">
-                            <button onClick={fetchData} className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3 py-2 rounded-lg">🔄 Actualizar</button>
-                            <button onClick={handleStartNewMonth} className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-4 py-2 rounded-lg">📅 Arrancar Nuevo Mes</button>
+                            <button onClick={fetchData} disabled={saving} className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3 py-2 rounded-lg active:scale-95 transition">🔄 Actualizar</button>
+                            <button onClick={handleStartNewMonth} disabled={saving} className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-4 py-2 rounded-lg active:scale-95 transition">📅 Arrancar Nuevo Mes</button>
                         </div>
                     </header>
 
@@ -590,7 +632,7 @@
                         <button onClick={() => setActiveView('summary')} className={`px-4 py-2 rounded-lg text-xs font-bold ${activeView === 'summary' ? 'bg-indigo-600 text-white' : 'bg-slate-100'}`}>📊 Resumen</button>
                         <button onClick={() => setActiveView('balance')} className={`px-4 py-2 rounded-lg text-xs font-bold ${activeView === 'balance' ? 'bg-emerald-700 text-white' : 'bg-emerald-50 text-emerald-900 border border-emerald-200'}`}>🧮 Balance ({formatMoney(balanceStats.inc - balanceStats.exp)})</button>
                         {cardSummaries.map(c => (
-                            <button key={c.name} onClick={() => { setActiveView(c.name); setEditingId(null); setMemberFilterInCard('ALL'); }} className={`px-3 py-2 rounded-lg text-xs font-bold ${activeView === c.name ? 'bg-indigo-600 text-white' : 'bg-slate-100'}`}>
+                            <button key={c.name} onClick={() => { setActiveView(c.name); setEditingId(null); setMemberFilterInCard('ALL'); setCardSearchTerm(''); setCardDateFrom(''); setCardDateTo(''); }} className={`px-3 py-2 rounded-lg text-xs font-bold ${activeView === c.name ? 'bg-indigo-600 text-white' : 'bg-slate-100'}`}>
                                 💳 {c.name} ({formatMoney(c.total)})
                             </button>
                         ))}
@@ -607,7 +649,9 @@
                                     <label className="block text-xs font-bold text-slate-600 mb-1">Fecha de cobro</label>
                                     <input type="date" value={newPayDate} onChange={e => setNewPayDate(e.target.value)} className="w-full border rounded-lg p-2 text-sm" />
                                 </div>
-                                <button type="submit" disabled={saving} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-lg text-sm">💾 Guardar Sueldo y Fecha</button>
+                                <button type="submit" disabled={saving} className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold py-2.5 rounded-lg text-sm active:scale-95 transition flex items-center justify-center">
+                                    {saving ? <><Spinner /> Guardando...</> : '💾 Guardar Sueldo y Fecha'}
+                                </button>
                             </form>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
@@ -729,7 +773,7 @@
                                     <label className="text-xs font-bold flex items-center gap-1"><input type="checkbox" checked={sortByDue} onChange={e => setSortByDue(e.target.checked)} /> Ordenar por vto</label>
                                     <label className="text-xs font-bold flex items-center gap-1"><input type="checkbox" checked={showZeroMembers} onChange={e => setShowZeroMembers(e.target.checked)} /> Integrantes en $0</label>
                                 </div>
-                                <button type="button" onClick={handleStartNewBalanceMonth} className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-4 py-2 rounded-lg">🧮 Cerrar / Nuevo Mes Balance</button>
+                                <button type="button" disabled={saving} onClick={handleStartNewBalanceMonth} className="bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-bold px-4 py-2 rounded-lg active:scale-95 transition">🧮 Cerrar / Nuevo Mes Balance</button>
                             </div>
 
                             <div className="bg-white rounded-xl shadow-sm border border-slate-200 divide-y divide-slate-100">
@@ -748,7 +792,7 @@
                                                 </div>
                                                 <div className="flex items-center gap-2">
                                                     <span className={`font-extrabold ${row.type === 'income' ? 'text-emerald-700' : 'text-rose-700'}`}>{formatMoney(row.effectiveAmount)}</span>
-                                                    {row.isOverridden && <button type="button" onClick={() => resetBalanceOverride(row)} className="text-xs bg-slate-100 px-2 py-1 rounded font-semibold">↺ Auto</button>}
+                                                    {row.isOverridden && <button type="button" disabled={saving} onClick={() => resetBalanceOverride(row)} className="text-xs bg-slate-100 px-2 py-1 rounded font-semibold">↺ Auto</button>}
                                                     <button type="button" onClick={() => isEditing ? setEditingBalanceId(null) : startEditBalanceRow(row)} className="text-xs bg-slate-100 px-2.5 py-1 rounded font-semibold">{isEditing ? 'Cerrar' : '✏️ Editar'}</button>
                                                 </div>
                                             </div>
@@ -778,7 +822,9 @@
                                                         <label className="block text-[11px] font-bold mb-1">Origen</label>
                                                         <input type="text" disabled={!balanceDraftIsDebit} value={balanceDraftDebitFrom} onChange={e => setBalanceDraftDebitFrom(e.target.value)} className="border rounded-lg p-2 text-xs w-full disabled:bg-slate-100" />
                                                     </div>
-                                                    <button type="button" onClick={() => saveBalanceRowEdit(row)} className="bg-emerald-600 text-white font-bold py-2 rounded-lg text-xs">💾 Guardar</button>
+                                                    <button type="button" disabled={saving} onClick={() => saveBalanceRowEdit(row)} className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold py-2 rounded-lg text-xs active:scale-95 transition flex items-center justify-center">
+                                                        {saving ? <><Spinner /> Guardando...</> : '💾 Guardar'}
+                                                    </button>
                                                 </div>
                                             )}
                                         </div>
@@ -791,7 +837,9 @@
                                 <select value={newBalType} onChange={e => setNewBalType(e.target.value)} className="border rounded-lg p-2 text-sm bg-white"><option value="expense">- Egreso</option><option value="income">+ Ingreso</option></select>
                                 <input type="number" placeholder="Monto" value={newBalAmount} onChange={e => setNewBalAmount(e.target.value)} className="border rounded-lg p-2 text-sm" />
                                 <input type="date" value={newBalDueDate} onChange={e => setNewBalDueDate(e.target.value)} className="border rounded-lg p-2 text-sm" />
-                                <button type="submit" className="bg-emerald-700 text-white font-bold rounded-lg p-2 text-sm">+ Agregar</button>
+                                <button type="submit" disabled={saving} className="bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-bold rounded-lg p-2 text-sm active:scale-95 transition flex items-center justify-center">
+                                    {saving ? <><Spinner /> Guardando...</> : '+ Agregar'}
+                                </button>
                             </form>
                         </div>
                     )}
@@ -828,14 +876,17 @@
                                 </div>
                             </div>
 
-                            <form onSubmit={handleSaveExpense} className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-3">
+                            <form onSubmit={handleSaveExpense} className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-5 gap-3">
                                 <input type="number" step="any" required placeholder="Monto" value={amount} onChange={e => setAmount(e.target.value)} className="border rounded-lg p-2 text-sm" />
                                 <input type="text" placeholder="Detalle" value={description} onChange={e => setDescription(e.target.value)} className="border rounded-lg p-2 text-sm" />
                                 <select value={selectedMember} onChange={e => setSelectedMember(e.target.value)} className="border rounded-lg p-2 text-sm bg-white">
                                     {data.members.map(m => <option key={m.name} value={m.name}>{m.name}</option>)}
                                 </select>
-                                <button type="submit" disabled={saving} className="bg-indigo-600 text-white font-bold rounded-lg p-2 text-sm">{editingId ? '💾 Actualizar' : '+ Guardar'}</button>
-                                <div className="md:col-span-4 flex flex-wrap gap-4 text-xs font-bold">
+                                <input type="date" value={expenseDate} onChange={e => setExpenseDate(e.target.value)} className="border rounded-lg p-2 text-sm" />
+                                <button type="submit" disabled={saving} className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold rounded-lg p-2 text-sm active:scale-95 transition flex items-center justify-center">
+                                    {saving ? <><Spinner /> Guardando...</> : (editingId ? '💾 Actualizar' : '+ Guardar')}
+                                </button>
+                                <div className="md:col-span-5 flex flex-wrap gap-4 text-xs font-bold items-center">
                                     <label className="flex items-center gap-1"><input type="checkbox" checked={isRecurring} onChange={e => setIsRecurring(e.target.checked)} /> Fijo mensual</label>
                                     <label className="flex items-center gap-1"><input type="checkbox" checked={isInstallment} onChange={e => setIsInstallment(e.target.checked)} /> Cuotas</label>
                                     {isInstallment && (
@@ -846,8 +897,40 @@
                                         </>
                                     )}
                                     <label className="flex items-center gap-1 text-amber-900"><input type="checkbox" checked={isNextMonth} onChange={e => setIsNextMonth(e.target.checked)} /> Próximo mes</label>
+                                    {editingId && (
+                                        <button type="button" onClick={() => { setEditingId(null); setAmount(''); setDescription(''); setIsInstallment(false); setIsRecurring(false); setIsNextMonth(false); }} className="ml-auto text-xs text-slate-500 hover:underline">
+                                            Cancelar edición
+                                        </button>
+                                    )}
                                 </div>
                             </form>
+
+                            <div className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200 flex flex-wrap gap-2 items-center">
+                                <input
+                                    type="text"
+                                    placeholder="🔍 Buscar detalle, integrante o fecha..."
+                                    value={cardSearchTerm}
+                                    onChange={e => setCardSearchTerm(e.target.value)}
+                                    className="border rounded-lg px-3 py-1.5 text-xs flex-1 min-w-[180px]"
+                                />
+                                <div className="flex items-center gap-1 text-xs text-slate-600">
+                                    <span>Desde:</span>
+                                    <input type="date" value={cardDateFrom} onChange={e => setCardDateFrom(e.target.value)} className="border rounded-lg px-2 py-1 text-xs" />
+                                </div>
+                                <div className="flex items-center gap-1 text-xs text-slate-600">
+                                    <span>Hasta:</span>
+                                    <input type="date" value={cardDateTo} onChange={e => setCardDateTo(e.target.value)} className="border rounded-lg px-2 py-1 text-xs" />
+                                </div>
+                                {(cardSearchTerm || cardDateFrom || cardDateTo) && (
+                                    <button
+                                        type="button"
+                                        onClick={() => { setCardSearchTerm(''); setCardDateFrom(''); setCardDateTo(''); }}
+                                        className="text-xs font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded-lg hover:bg-indigo-100"
+                                    >
+                                        Limpiar
+                                    </button>
+                                )}
+                            </div>
 
                             <div className="bg-white rounded-xl shadow-sm border border-slate-200 divide-y divide-slate-100">
                                 {filteredCardItems.map(exp => (
@@ -871,6 +954,9 @@
                                         </div>
                                     </div>
                                 ))}
+                                {filteredCardItems.length === 0 && (
+                                    <div className="p-4 text-xs text-slate-500">No hay movimientos que coincidan con el filtro.</div>
+                                )}
                             </div>
                         </div>
                     )}
